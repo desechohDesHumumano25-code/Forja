@@ -1,0 +1,4 @@
+editor/.godot/
+dist/
+*.exe
+*.tmp
