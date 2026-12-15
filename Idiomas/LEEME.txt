@@ -1,0 +1,26 @@
+FORJA · Traducciones comunitarias
+
+1. Copiá es.json en esta carpeta con un nombre nuevo, por ejemplo pt_BR.json.
+2. Cambiá name y locale. En messages editá únicamente los valores de la derecha.
+   Ejemplo mínimo válido para probar:
+
+{
+  "name": "Português (Brasil)",
+  "locale": "pt_BR",
+  "messages": {
+    "Guardar": "Salvar",
+    "%d piezas": "%d peças"
+  }
+}
+
+3. Guardá el archivo como JSON UTF-8 (hasta 2 MiB). Usá un código de idioma
+   único por archivo, como fr, it o pt_BR. Conservá los espacios, saltos de
+   línea y marcadores de formato (%s, %d, %.2f, %%) en el mismo orden.
+4. En la barra superior elegí ES → Recargar idiomas y seleccioná tu idioma.
+   También podés hacerlo desde Ventana → Idioma. Con la app en inglés,
+   usá EN → Reload languages. Si ya estaba seleccionado, alcanza con recargar.
+
+Podés traducir de a poco. Las entradas ausentes, vacías o con marcadores
+incompatibles se muestran en español. Si el JSON es inválido se omite el archivo.
+La barra de estado avisa de errores al recargar. No se traducen los nombres
+que creaste ni los archivos de proyecto. Los diálogos del sistema usan su idioma.

@@ -1,0 +1,35 @@
+TEMAS PERSONALIZADOS
+Dejá esta carpeta Temas al lado de Forja.exe. Duplicá Medianoche.json o
+Claro.json con otro nombre, por ejemplo Acero.json. Conservá todas las
+claves del archivo, modificá los colores RGB de seis dígitos y guardá como
+JSON UTF-8. Cerrá y volvé a abrir Forja. Elegí Acero en la barra superior
+o presioná T para pasar al siguiente tema. No hace falta recompilar.
+Los nombres Medianoche y Claro están reservados para las paletas integradas.
+Si un archivo es inválido, Forja vuelve a Medianoche. La aplicación siempre
+arranca con Medianoche. El tema no altera los PNG, la GPL ni el proyecto.
+
+base       Fondo general
+panel      Paneles, listas, menús y ayudas
+control    Botones
+hover      Controles bajo el puntero
+select     Estado activo y fila seleccionada
+field      Campos de entrada
+border     Bordes y barras de desplazamiento
+text       Texto general
+muted      Etiquetas y texto secundario
+accent     Títulos, claves, guías y herramienta activa
+mint       Mensajes de estado y eje vertical
+primary    Botón principal
+bright     Botón principal al pasar el mouse
+ink        Texto del botón principal
+board      Zona de trabajo alrededor del lienzo
+dot        Puntos de la zona de trabajo
+paper      Fondo de la celda en el editor
+edge       Borde de la celda
+track      Fondo de las pistas
+current    Columna del cuadro activo
+red        Eje horizontal
+radius     Radio de las esquinas, número entero de 0 a 14
+
+Los estilos comunes y las fuentes se definen en editor/skin.gd.
+Las ventanas de archivos nativas respetan la configuración de Windows.
