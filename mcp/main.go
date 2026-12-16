@@ -172,7 +172,7 @@ func stdio() {
 		case "initialize":
 			var p struct{ ProtocolVersion string }
 			json.Unmarshal(q.Params, &p)
-			a["result"] = M{"protocolVersion": p.ProtocolVersion, "capabilities": M{"tools": M{}}, "serverInfo": M{"name": "forja", "version": "0.9.8-beta.1"}}
+			a["result"] = M{"protocolVersion": p.ProtocolVersion, "capabilities": M{"tools": M{}}, "serverInfo": M{"name": "forja", "version": "0.9.8-beta.2-lab31"}}
 		case "ping":
 			a["result"] = M{}
 		case "tools/list":

@@ -20,6 +20,7 @@ var frame_label = Label.new()
 var play_button: Button
 
 var piece = LineEdit.new()
+var pivot_provenance_label = Label.new()
 var parent_menu = OptionButton.new()
 var cycles = OptionButton.new()
 var mode = OptionButton.new()
@@ -459,7 +460,7 @@ var language_button: MenuButton
 func build_menus(header):
 	build_dropdown(header, "Archivo", file_entries)
 	build_dropdown(header, "Editar", [["Deshacer    Ctrl+Z",undo.bind(true)], ["Rehacer    Ctrl+Y",undo.bind(false)], [],
-		["Duplicar pieza", rig_action.bind(1)], ["Copiar pose", trigger.bind("Copiar pose")], ["Pegar pose", trigger.bind("Pegar pose")],
+		["Descontaminar pieza",show_decontam], ["Duplicar pieza", rig_action.bind(1)], ["Copiar pose", trigger.bind("Copiar pose")], ["Pegar pose", trigger.bind("Pegar pose")],
 		["Ciclos    F4",show_library], ["Cargar paleta GPL",choose.bind("gpl")], ["Preferencias de interfaz", func(): menu_buttons["Ventana"].show_popup()]])
 	build_dropdown(header, "Ver", [["Alternar guías",toggle_gizmos],["Cuadrícula de píxeles    H", toggle_grid],["Centro    C",func(): center_toggle.button_pressed = not center_toggle.button_pressed],
 		["Círculo",func(): gizmo_buttons[0].button_pressed = not circle],["Ejes",func(): gizmo_buttons[1].button_pressed = not axes],
@@ -1726,6 +1727,8 @@ func _ready():
 	r = row(right)
 	number(r, "px", "Pivote X")
 	number(r, "py", "Pivote Y")
+	put(right,pivot_provenance_label)
+	pivot_provenance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right = fold(inspector, "Poses y curvas")
 	r = row(right)
 	txt(r, "Curva", muted)
@@ -1900,6 +1903,13 @@ func update_view(reset = true):
 		nums.y.value = m.p.rig[m.k][2]
 	nums.px.value = m.p.rig[m.k][3]
 	nums.py.value = m.p.rig[m.k][4]
+	var pivot_hint = {"unknown":"Pivote de origen DESCONOCIDO · coordenadas técnicas, no verificadas", "source":"Pivote de origen suministrado", "authored":"Pivote editado por el usuario", "legacy":"Pivote existente · procedencia no registrada"}.get(m.p.pivot_status[m.k], "")
+	pivot_hint = tr(pivot_hint)
+	pivot_provenance_label.text = pivot_hint
+	pivot_provenance_label.visible = not root_mode
+	piece.tooltip_text = pivot_hint
+	nums.px.tooltip_text = pivot_hint
+	nums.py.tooltip_text = pivot_hint
 	nums.fps.value = m.p.fps
 	for key in ["west", "loop", "clean"]:
 		checks[key].button_pressed = m.p[key]
@@ -5088,7 +5098,7 @@ func validate_cycle():
 	info.popup_centered()
 
 # Eight-neighbor flood fill. Store only island pixels, even if bounding boxes overlap.
-func islands(im:Image,limit:int):
+func islands(im:Image,limit:int,include_layout:bool=false):
 	var size=im.get_size()
 	var seen=PackedByteArray()
 	seen.resize(size.x*size.y)
@@ -5122,23 +5132,71 @@ func islands(im:Image,limit:int):
 			for pos in pts:
 				var at=Vector2i(pos)
 				part.set_pixelv(at-lo,im.get_pixelv(at))
-			pieces.append(part)
+			pieces.append({"image":part,"offset":lo,"canvas_size":size} if include_layout else part)
 	return pieces
+
+# Optional source metadata bound to the exact source PNG. Never infer a pivot.
+func sheet_pair_matches(value, target):
+	return value is Array and value.size()==2 and value.all(m.good) and value[0]==target.x and value[1]==target.y
+
+func sheet_pivots(path, parts, dim):
+	var sidecar = path + ".layout.json"
+	if not FileAccess.file_exists(sidecar): return {"pivots":{}}
+	var doc = JSON.parse_string(FileAccess.get_file_as_string(sidecar))
+	if not doc is Dictionary or doc.get("sha256", "") != FileAccess.get_sha256(path) or not sheet_pair_matches(doc.get("canvas_size"),dim) or not doc.get("parts") is Array:
+		return {"error":tr("Metadatos de origen inválidos o no corresponden al PNG.")}
+	var pivots = {}
+	var seen = {}
+	for item in doc.parts:
+		if not item is Dictionary or not item.get("offset") is Array or not item.get("size") is Array:
+			return {"error":tr("Geometría de metadatos inválida.")}
+		var matches = []
+		for i in parts.size():
+			var a = parts[i]
+			if sheet_pair_matches(item.offset,a.offset) and sheet_pair_matches(item.size,a.image.get_size()): matches.append(i)
+		if matches.size() != 1 or seen.has(matches[0]): return {"error":tr("Pieza de metadatos ausente, ambigua o duplicada.")}
+		var idx = matches[0]
+		seen[idx] = true
+		var p = item.get("pivot_global")
+		if p == null: continue
+		if not p is Array or p.size() != 2 or not p.all(func(v):return m.good(v) and absf(v)<=8192 and v==int(v)):
+			return {"error":tr("Pivote de origen inválido.")}
+		pivots[idx] = Vector2(p[0],p[1])
+	return {"pivots":pivots}
+
+func sheet_can_preserve(dim):
+	return m.images.size()==1 and m.has_blank_helper() and scale_png.selected==0 and dim.x>=8 and dim.y>=8 and dim.x<=1024 and dim.y<=1024
 
 func show_sheet(path):
 	var image=Image.load_from_file(path)
 	if not image or image.get_width()*image.get_height()>4194304:
-		note.text="Plancha inválida o mayor a 4 megapíxeles"
+		note.text=tr("Plancha inválida o mayor a 4 megapíxeles")
 		return
-	var parts=islands(image,256)
+	var parts=islands(image,256,true)
 	if parts.is_empty():
-		note.text="Plancha vacía o demasiado compleja. Probá con menos de 256 piezas."
+		note.text=tr("Plancha vacía o demasiado compleja. Probá con menos de 256 piezas.")
 		return
 	var popup=ConfirmationDialog.new()
-	popup.title="Plancha · marcá las piezas a importar"
+	popup.title=tr("Plancha · marcá las piezas a importar")
 	add_child(popup)
 	var sc=ScrollContainer.new()
-	popup.add_child(sc)
+	var host=VBoxContainer.new()
+	popup.add_child(host)
+	var preserve=CheckBox.new()
+	preserve.text=tr("Conservar lienzo y posiciones originales (1×)")
+	preserve.disabled=not sheet_can_preserve(image.get_size())
+	preserve.tooltip_text=tr("Solo proyecto vacío, PNG 1×, lienzo 8–1024 px. Los pivotes requieren metadatos.")
+	host.add_child(preserve)
+	var info=Label.new()
+	info.text=tr("Sin metadatos de origen: pivotes desconocidos.")
+	host.add_child(info)
+	var metadata=sheet_pivots(path,parts,image.get_size())
+	if metadata.has("error"):
+		preserve.disabled=true
+		info.text=metadata.error
+	elif not metadata.pivots.is_empty():
+		info.text=tr("Pivotes suministrados: %d / %d")%[metadata.pivots.size(),parts.size()]
+	host.add_child(sc)
 	sc.custom_minimum_size=Vector2(490,310)
 	var grid=GridContainer.new()
 	grid.columns=4
@@ -5147,13 +5205,13 @@ func show_sheet(path):
 	for i in parts.size():
 		var b=Button.new()
 		b.toggle_mode=true
-		b.icon=ImageTexture.create_from_image(parts[i])
+		b.icon=ImageTexture.create_from_image(parts[i].image)
 		b.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 		b.expand_icon=true
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		b.custom_minimum_size=Vector2(114,108)
-		b.text="%02d · %d×%d"%[i+1,parts[i].get_width(),parts[i].get_height()]
+		b.text="%02d · %d×%d"%[i+1,parts[i].image.get_width(),parts[i].image.get_height()]
 		b.clip_text=true
 		b.tooltip_text=b.text
 		grid.add_child(b)
@@ -5164,7 +5222,7 @@ func show_sheet(path):
 		popup.get_ok_button().text=tr("Importar %d / %d")%[count,m.available_slots()]
 		popup.get_ok_button().disabled=count==0 or count>m.available_slots()
 	for b in buttons:b.pressed.connect(sync)
-	var all_button=popup.add_button("Todas / Ninguna",true)
+	var all_button=popup.add_button(tr("Todas / Ninguna"),true)
 	all_button.pressed.connect(func():
 		var state=not buttons.all(func(b):return b.button_pressed)
 		for b in buttons:b.button_pressed=state
@@ -5172,13 +5230,41 @@ func show_sheet(path):
 	)
 	popup.confirmed.connect(func():
 		if m!=owner_model or buttons.filter(func(b):return b.button_pressed).size()>m.available_slots():return
+		var keep = preserve.button_pressed
+		if keep and (not sheet_can_preserve(image.get_size()) or metadata.has("error")):
+			note.text=tr("No se puede conservar el montaje en el proyecto actual.")
+			return
+		if not buttons.any(func(b):return b.button_pressed): return
 		reset_selection()
 		m.record()
 		for i in parts.size():
 			if buttons[i].button_pressed:
-				m.add_png(parts[i],path.get_file().get_basename()+"_%02d"%(i+1),scale_png.selected+1,false,false)
-		changed(true)
-		note.text="Piezas centradas en el lienzo · Ctrl+Z deshace el lote"
+				m.add_png(parts[i].image,path.get_file().get_basename()+"_%02d"%(i+1),scale_png.selected+1,false,false)
+		if keep:
+			m.p.W=image.get_width()
+			m.p.H=image.get_height()
+			m.p.origin=[0,0]
+			for anim in [m.p]+m.p.clips: anim.west=false
+			var j=0
+			var unknown=0
+			for i in parts.size():
+				if not buttons[i].button_pressed: continue
+				var offset=Vector2(parts[i].offset)
+				var known=metadata.pivots.has(i)
+				var pivot=metadata.pivots.get(i,offset)
+				var local=pivot-offset
+				m.p.rig[j]=[-1,pivot.x,pivot.y,local.x,local.y]
+				m.p.pivot_status[j]="source" if known else "unknown"
+				m.p.rotation_modes[j]=1
+				unknown+=int(not known)
+				j+=1
+			m.invalidate_art()
+			changed(true)
+			fit()
+			note.text=tr("Montaje original conservado · %d pivotes desconocidos")%unknown
+		else:
+			changed(true)
+			note.text=tr("Piezas centradas en el lienzo · Ctrl+Z deshace el lote")
 	)
 	popup.visibility_changed.connect(func():
 		if not popup.visible:popup.queue_free()
@@ -5227,3 +5313,28 @@ func apply_part(image,shift):
 	begin_piece()
 	replace_art(m,image,shift)
 	commit_piece()
+
+func show_decontam():
+	if root_mode or m.k<0 or m.k>=m.images.size():
+		note.text=tr("Seleccioná una pieza")
+		return
+	if m.images[m.k].get_width()*m.images[m.k].get_height()>262144:
+		note.text=tr("Límite experimental: 262144 píxeles")
+		return
+	parts_canvas.finish_stroke()
+	finish_dab()
+	playing=false
+	var original=m.images[m.k]
+	var model=m
+	var index=m.k
+	var d=preload("res://decontam_dialog.gd").new()
+	add_child(d)
+	d.setup(original)
+	d.apply_result.connect(func(im):
+		if m!=model or m.k!=index or m.images[index]!=original:return
+		if im.get_data()==original.get_data():return
+		begin_piece()
+		replace_art(m,im,Vector2i.ZERO)
+		commit_piece())
+	d.popup_centered(Vector2i(900,460))
+	return d

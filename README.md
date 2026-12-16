@@ -1,18 +1,24 @@
-# Forja · v0.9.8 Beta
+# Forja · 0.9.8-beta.2-lab31 (candidato privado)
 
 Creado por **Sax** · Código abierto bajo licencia **GPL-3.0**.
+
+**Candidato privado; no sustituye la beta publicada.** Usa el perfil separado `ForjaLab31Candidate`. Probá con una copia de tu proyecto. No copies el puente ni preferencias de la beta pública. Ver `CANDIDATO_LAB31.md`.
+
+- **Plancha:** en un proyecto vacío y a 1×, podés conservar el lienzo y las posiciones originales. Si el PNG trae su `.layout.json` válido, conserva los pivotes suministrados; sin metadatos, marca su procedencia como desconocida. No inventa pivotes anatómicos ni crea un rig enlazado.
+- **Editar → Descontaminar pieza:** corrección RGB experimental por pieza, selectiva y reversible. No modifica alfa ni pivote. La intensidad inicia al 0 %. La estimación de fondo es experimental y solo se ejecuta al pulsar su botón.
+
 
 ## English overview
 
 Forja is a free, open-source modular 2D animation editor for pixel art and game development. Build articulated sprites from separate parts, animate with keyframes, retouch pixels and export PNG sheets and Godot resources. An optional MCP bridge supports compatible AI assistants. The editor was developed with AI assistance.
 
-**Windows x64:** extract the entire Windows ZIP and run `Forja.exe`. No Go installation is needed to run the packaged application. Keep the included folders alongside the executable. The interface supports English and Spanish. Windows may display a warning for the unsigned executable. Verify the download against the published SHA-256 before use.
+**Windows x64:** extract the entire Windows ZIP and run `ForjaLab31Candidate.exe`. No Go installation is needed to run the packaged application. Keep the included folders alongside the executable. The interface supports English and Spanish. Windows may display a warning for the unsigned executable. Verify the download against the published SHA-256 before use.
 
 **Public beta:** keep backups of important projects. See `BUILD.md` in the source package for build instructions and `REPORTING.md` for feedback. The full Spanish manual follows below.
 
 ## Español — inicio rápido
 
-Forja es un editor libre de animación 2D por piezas para pixel art. Incluye jerarquías, claves, retoque y exportación a Godot, además de un puente MCP opcional. Descomprimí todo el ZIP de Windows x64 y abrí `Forja.exe`. No necesitás instalar Go para usar el paquete. Podés cambiar el idioma desde ES / EN. Esta es una beta: conservá copias de tus proyectos.
+Forja es un editor libre de animación 2D por piezas para pixel art. Incluye jerarquías, claves, retoque y exportación a Godot, además de un puente MCP opcional. Descomprimí todo el ZIP de Windows x64 y abrí `ForjaLab31Candidate.exe`. No necesitás instalar Go para usar el paquete. Podés cambiar el idioma desde ES / EN. Esta es una beta: conservá copias de tus proyectos.
 
 ## Seleccionar cuadros en 0.9.8
 
@@ -28,7 +34,7 @@ Para corregir un ciclo existente, elegí un cuadro con el pie bien colocado, sel
 
 La vista continua dibuja cada pieza con su posición y giro decimales. Usá zoom para percibir desplazamientos pequeños. El botón 1× de la barra superior muestra los píxeles finales. Ver filtros en lienzo también activa esta vista. Revisión, Edición por cuadro y exportación conservan el render a resolución nativa. El selector de velocidad junto a FPS solo controla la reproducción.
 
-Con Ctrl+B probá `F5: Torso | dY:1 | solo:1`. dX, dY y dGiro parten de F1. X, Y y Giro siguen siendo absolutos. solo:1 compensa a los hijos mediante claves durante el intervalo. También funciona con set_keyframes. El puente MCP 0.9.8-beta.1 anuncia estos campos en el esquema de herramientas.
+Con Ctrl+B probá `F5: Torso | dY:1 | solo:1`. dX, dY y dGiro parten de F1. X, Y y Giro siguen siendo absolutos. solo:1 compensa a los hijos mediante claves durante el intervalo. También funciona con set_keyframes. El puente MCP de esta candidata anuncia estos campos en el esquema de herramientas.
 
 El lápiz en Claves edita nombre y número. F4 permite editar los datos del ciclo. Volvé a pulsar Retoque para salir. Ctrl+O abre el selector de proyectos JSON. Con cambios pendientes aparece un aviso cada diez minutos. Más tarde lo cierra sin guardar.
 
@@ -37,7 +43,7 @@ El lápiz en Claves edita nombre y número. F4 permite editar los datos del cicl
 Desde **ES / EN** o **Ventana → Idioma** podés cambiar de idioma sin reiniciar. Se recuerda en esta computadora. Para crear una traducción copiá `Idiomas/es.json`, seguí `Idiomas/LEEME.txt` y elegí **Recargar idiomas**. Las entradas faltantes se muestran en español.
 
 
-Editor de animación 2D por piezas para pixel art. Descomprimí el paquete de Windows x64 y abrí **Forja.exe**. Conservá los dos ejecutables juntos para usar MCP. El editor funciona por sí solo.
+Editor de animación 2D por piezas para pixel art. Descomprimí el paquete de Windows x64 y abrí **ForjaLab31Candidate.exe**. El editor funciona por sí solo. Para usar MCP, compilá por separado el puente opcional (ver BUILD.md) si no está incluido.
 
 ## Transformar una pieza en Retoque
 
@@ -185,7 +191,7 @@ El tutorial se abre una vez. Ayuda → Tutorial lo repite y Esc vuelve al proyec
 
 ## Edición
 
-- Ctrl+O abre proyectos y Ctrl+I agrega PNG. El punto junto al nombre indica cambios. La recuperación automática usa %APPDATA%\ForjaPublicBeta\sesion.json, separada del archivo de trabajo.
+- Ctrl+O abre proyectos y Ctrl+I agrega PNG. El punto junto al nombre indica cambios. La recuperación automática usa %APPDATA%\ForjaLab31Candidate\sesion.json, separada del archivo de trabajo.
 - G mueve. Cada flecha desplaza un píxel. Con Shift+clic sobre las piezas del lienzo armás un grupo para trasladarlo. Elegí Root para desplazar todo el rig en todos los cuadros. Volvé a elegir una pieza en el árbol para salir.
 - El ojo oculta solo en la vista del editor. La cadena abierta mantiene quieta esa rama al trasladar el conjunto o girar su padre directo en el cuadro actual. Los dos ajustes son temporales.
 - P ajusta el pivote. F espeja. D activa profundidad, arrastrá verticalmente o pulsá arriba y abajo. El valor Z mayor queda adelante, incluso entre padres e hijos. Los empates siguen el orden del proyecto.

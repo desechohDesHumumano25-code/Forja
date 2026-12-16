@@ -140,6 +140,16 @@ func install(a):
 		a.order = range(count)
 	if not a.order is Array or a.order.size() != count or not a.order.all(good):
 		return false
+	# Provenance, not an inferred anatomical pivot. Old files remain readable.
+	if not a.has("pivot_status"):
+		a.pivot_status = []
+		a.pivot_status.resize(count)
+		a.pivot_status.fill("legacy")
+	if not a.pivot_status is Array or a.pivot_status.size() != count:
+		return false
+	for status in a.pivot_status:
+		if not status in ["legacy", "unknown", "source", "authored"]:
+			return false
 	if not a.has("rotation_modes"):
 		a.rotation_modes = []
 		a.rotation_modes.resize(count)
@@ -1007,6 +1017,7 @@ func reparent_bone(parent):
 
 
 func pivot(delta):
+	if delta != Vector2.ZERO: p.pivot_status[k] = "authored"
 	var r = p.rig[k]
 	r[3] += delta.x
 	r[4] += delta.y
@@ -1094,6 +1105,7 @@ func add_png(im, label, scale, replace, snapshot=true):
 		p.rotation_modes.append(0)
 		p.scales.append(100)
 		p.names.append(label)
+		p.pivot_status.append("unknown")
 		p.sizes.append(scale)
 		p.order.append(k)
 		p.rig.append(
@@ -1117,6 +1129,7 @@ func add_png(im, label, scale, replace, snapshot=true):
 				a.curves[j].append("linear")
 	im.convert(Image.FORMAT_RGBA8)
 	images[k] = im
+	p.pivot_status[k] = "unknown"
 	p.sizes[k] = scale
 	p.png[k] = "data:image/png;base64," + Marshalls.raw_to_base64(im.save_png_to_buffer())
 
@@ -1132,7 +1145,7 @@ func remove():
 		var order = tree_order()
 		order.erase(k)
 		p.tree_order = order.map(func(id): return id-1 if id > k else id)
-	for arr in [p.names, p.rig, p.png, p.sizes, p.scales, p.rotation_modes, images]:
+	for arr in [p.names, p.rig, p.png, p.sizes, p.scales, p.rotation_modes, p.pivot_status, images]:
 		arr.remove_at(k)
 	for r in p.rig:
 		if r[0] > k:
@@ -1571,7 +1584,7 @@ func copy_parts(ids):
 		var part = {"index":i, "label":p.names[i], "image":images[i].duplicate(),
 			"parent_name":p.names[parent] if parent >= 0 else "",
 			"png":p.png[i], "rig":p.rig[i].duplicate(), "size":p.sizes[i],
-			"mode":p.rotation_modes[i], "scale":p.scales[i], "tracks":{}, "pose":p.frames[f][i].duplicate()}
+			"mode":p.rotation_modes[i], "scale":p.scales[i], "pivot_status":p.pivot_status[i], "tracks":{}, "pose":p.frames[f][i].duplicate()}
 		for anim in p.clips + [p]:
 			var track = []
 			for j in anim.frames.size():
@@ -1605,6 +1618,7 @@ func paste_parts(parts):
 		p.names.append(label)
 		p.png.append(part.png)
 		p.rig.append(rig)
+		p.pivot_status.append(part.get("pivot_status", "legacy"))
 		p.sizes.append(part.size)
 		p.rotation_modes.append(part.mode)
 		p.scales.append(part.scale)
