@@ -1,0 +1,20 @@
+# Forja: corrección de escritura del pack Godot
+Base: v0.9.8-beta.3 (5861c649ee23515428edcc8fce6f265a118f42ed).
+Cambio: editor/model.gd; comprueba guardado, flush, error y tamaño real
+de .tres, .tscn y JSON. Si falla devuelve false; no cambia el guardado
+normal ni borra archivos del usuario. Una carpeta incompleta puede quedar
+como diagnóstico y no se anuncia como exportación válida.
+
+Prueba en Godot 4.7.2/Linux:
+- Sin límite: 5 archivos idénticos antes y después, incluido el PNG y la máscara.
+- Límite de 1024 bytes: .tres truncado de 1309 a 1024; base true y candidato false.
+- En ambos casos el proyecto permaneció intacto.
+- 18 comprobaciones de regresión con PASS; motion_display no completó en modo
+  sin interfaz (espera un frame de render); no se cuenta como aprobada.
+- No se compiló ni ejecutó este candidato en Windows. No se publicó.
+
+Para repetir: importar editor/ con Godot 4.7.2. Ejecutar
+tests/quality_pack_limit.gd con --headless --path editor -s
+../tests/quality_pack_limit.gd -- <carpeta-vacía>. En Linux, repetir con un
+límite por archivo de 1024 bytes e ignorar SIGXFSZ solo en el proceso de
+prueba (ver QA/reproducir_en_linux.py). Usar siempre carpetas nuevas.

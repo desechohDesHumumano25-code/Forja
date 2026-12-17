@@ -1261,11 +1261,25 @@ func pack(folder, action = ""):
 		prefix + "_godot.json": JSON.stringify(data, "  ")
 	}
 	for filename in files:
-		var stream = FileAccess.open(folder.path_join(filename), FileAccess.WRITE)
+		var path = folder.path_join(filename)
+		var bytes = files[filename].to_utf8_buffer()
+		var stream = FileAccess.open(path, FileAccess.WRITE)
 		if not stream:
 			return false
-		stream.store_string(files[filename])
+		var stored = stream.store_buffer(bytes)
+		stream.flush()
+		var write_error = stream.get_error()
 		stream.close()
+		if not stored or write_error != OK:
+			return false
+		# Some buffered writes can fail only when flushing or closing.
+		var written = FileAccess.open(path, FileAccess.READ)
+		if not written:
+			return false
+		var complete = written.get_length() == bytes.size()
+		written.close()
+		if not complete:
+			return false
 	return true
 
 
