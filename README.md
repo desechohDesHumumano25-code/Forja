@@ -1,8 +1,8 @@
-# Forja · 0.9.8-beta.2-lab31 (candidato privado)
+# Forja · 0.9.8-beta.3-mcp (beta de mantenimiento)
 
 Creado por **Sax** · Código abierto bajo licencia **GPL-3.0**.
 
-**Candidato privado; no sustituye la beta publicada.** Usa el perfil separado `ForjaLab31Candidate`. Probá con una copia de tu proyecto. No copies el puente ni preferencias de la beta pública. Ver `CANDIDATO_LAB31.md`.
+**Candidato privado; no sustituye la beta publicada.** Usa el perfil separado `ForjaBeta3MCP`. Probá con una copia de tu proyecto. No copies el puente ni preferencias de la beta pública. Ver `CANDIDATO_LAB31.md`.
 
 - **Plancha:** en un proyecto vacío y a 1×, podés conservar el lienzo y las posiciones originales. Si el PNG trae su `.layout.json` válido, conserva los pivotes suministrados; sin metadatos, marca su procedencia como desconocida. No inventa pivotes anatómicos ni crea un rig enlazado.
 - **Editar → Descontaminar pieza:** corrección RGB experimental por pieza, selectiva y reversible. No modifica alfa ni pivote. La intensidad inicia al 0 %. La estimación de fondo es experimental y solo se ejecuta al pulsar su botón.
@@ -12,13 +12,13 @@ Creado por **Sax** · Código abierto bajo licencia **GPL-3.0**.
 
 Forja is a free, open-source modular 2D animation editor for pixel art and game development. Build articulated sprites from separate parts, animate with keyframes, retouch pixels and export PNG sheets and Godot resources. An optional MCP bridge supports compatible AI assistants. The editor was developed with AI assistance.
 
-**Windows x64:** extract the entire Windows ZIP and run `ForjaLab31Candidate.exe`. No Go installation is needed to run the packaged application. Keep the included folders alongside the executable. The interface supports English and Spanish. Windows may display a warning for the unsigned executable. Verify the download against the published SHA-256 before use.
+**Windows x64:** extract the entire Windows ZIP and run `ForjaBeta3MCP.exe`. No Go installation is needed to run the packaged application. Keep the included folders alongside the executable. The interface supports English and Spanish. Windows may display a warning for the unsigned executable. Verify the download against the published SHA-256 before use.
 
 **Public beta:** keep backups of important projects. See `BUILD.md` in the source package for build instructions and `REPORTING.md` for feedback. The full Spanish manual follows below.
 
 ## Español — inicio rápido
 
-Forja es un editor libre de animación 2D por piezas para pixel art. Incluye jerarquías, claves, retoque y exportación a Godot, además de un puente MCP opcional. Descomprimí todo el ZIP de Windows x64 y abrí `ForjaLab31Candidate.exe`. No necesitás instalar Go para usar el paquete. Podés cambiar el idioma desde ES / EN. Esta es una beta: conservá copias de tus proyectos.
+Forja es un editor libre de animación 2D por piezas para pixel art. Incluye jerarquías, claves, retoque y exportación a Godot, además de un puente MCP opcional. Descomprimí todo el ZIP de Windows x64 y abrí `ForjaBeta3MCP.exe`. No necesitás instalar Go para usar el paquete. Podés cambiar el idioma desde ES / EN. Esta es una beta: conservá copias de tus proyectos.
 
 ## Seleccionar cuadros en 0.9.8
 
@@ -43,7 +43,7 @@ El lápiz en Claves edita nombre y número. F4 permite editar los datos del cicl
 Desde **ES / EN** o **Ventana → Idioma** podés cambiar de idioma sin reiniciar. Se recuerda en esta computadora. Para crear una traducción copiá `Idiomas/es.json`, seguí `Idiomas/LEEME.txt` y elegí **Recargar idiomas**. Las entradas faltantes se muestran en español.
 
 
-Editor de animación 2D por piezas para pixel art. Descomprimí el paquete de Windows x64 y abrí **ForjaLab31Candidate.exe**. El editor funciona por sí solo. Para usar MCP, compilá por separado el puente opcional (ver BUILD.md) si no está incluido.
+Editor de animación 2D por piezas para pixel art. Descomprimí el paquete de Windows x64 y abrí **ForjaBeta3MCP.exe**. El editor funciona por sí solo. Para usar MCP, compilá por separado el puente opcional (ver BUILD.md) si no está incluido.
 
 ## Transformar una pieza en Retoque
 
@@ -191,7 +191,7 @@ El tutorial se abre una vez. Ayuda → Tutorial lo repite y Esc vuelve al proyec
 
 ## Edición
 
-- Ctrl+O abre proyectos y Ctrl+I agrega PNG. El punto junto al nombre indica cambios. La recuperación automática usa %APPDATA%\ForjaLab31Candidate\sesion.json, separada del archivo de trabajo.
+- Ctrl+O abre proyectos y Ctrl+I agrega PNG. El punto junto al nombre indica cambios. La recuperación automática usa %APPDATA%\ForjaBeta3MCP\sesion.json, separada del archivo de trabajo.
 - G mueve. Cada flecha desplaza un píxel. Con Shift+clic sobre las piezas del lienzo armás un grupo para trasladarlo. Elegí Root para desplazar todo el rig en todos los cuadros. Volvé a elegir una pieza en el árbol para salir.
 - El ojo oculta solo en la vista del editor. La cadena abierta mantiene quieta esa rama al trasladar el conjunto o girar su padre directo en el cuadro actual. Los dos ajustes son temporales.
 - P ajusta el pivote. F espeja. D activa profundidad, arrastrá verticalmente o pulsá arriba y abajo. El valor Z mayor queda adelante, incluso entre padres e hijos. Los empates siguen el orden del proyecto.

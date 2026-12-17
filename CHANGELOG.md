@@ -1,5 +1,10 @@
 # Changelog / Historial
 
+## 0.9.8-beta.3-mcp — mantenimiento
+
+- Puente local opcional. El rechazo de un cuadro inválido no cambia el proyecto ni consume deshacer. Una aplicación válida habilita la limpieza de exportación y se puede deshacer.
+- Configuración de arranque con el nombre correcto del puente por plataforma y perfil separado.
+
 ## 0.9.8-beta.2-lab31 — candidato privado
 
 - Plancha conserva el lienzo y las posiciones originales a 1× en un proyecto vacío. Lee pivotes conocidos del archivo de metadatos validado contra el PNG y conserva su procedencia al guardar.

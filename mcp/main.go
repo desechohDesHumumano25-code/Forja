@@ -29,14 +29,14 @@ func main() {
 }
 func list() []M {
 	a := []M{}
-	for _, s := range []string{"get_rig_info|Read current rig, dimensions, poses and rotation_modes by bone", "set_rotation_mode|Set the rotation algorithm of one zero-based bone across all cycles. 0 Auto, 1 Exacta, 2 Directa, 3 Nitida, 4 Fina, 5 Estable, 6 Curva", "set_keyframes|Update bones by zero-based bone id and 1-based frame. Local absolute x,y,rotation degrees or dX,dY,dGiro relative to frame 1. solo:1 keeps children in place. Replaces intermediate keys on each targeted channel. Uses shortest rotation. Extends to the last requested frame up to 600 without changing FPS.", "apply_palette_and_clean|Preview GPL quantization and isolated hole fill. Enables cleanup on subsequent exports.", "render_frame|Preview PNG, frame starts at 1", "render_preview_gif|Preview animated GIF", "export_godot_pack|Save Godot SpriteFrames, scene, PNG sheet, mask and JSON in a new folder in the local Forja data folder"} {
+	for _, s := range []string{"get_rig_info|Read current rig, dimensions, poses and rotation_modes by bone", "set_rotation_mode|Set the rotation algorithm of one zero-based bone across all cycles. 0 Auto, 1 Exacta, 2 Directa, 3 Nitida, 4 Fina, 5 Estable, 6 Curva", "set_keyframes|Update bones by zero-based bone id and 1-based frame. Local absolute x,y,rotation degrees or dX,dY,dGiro relative to frame 1. solo:1 keeps children in place. Replaces intermediate keys on each targeted channel. Uses shortest rotation. Extends to the last requested frame up to 600 without changing FPS.", "apply_palette_and_clean|Enable cleanup on the active project (undoable), then return a PNG preview; affects subsequent exports.", "render_frame|Preview PNG, frame starts at 1", "render_preview_gif|Preview animated GIF", "export_godot_pack|Save Godot SpriteFrames, scene, PNG sheet, mask and JSON in a new folder in the local Forja data folder"} {
 		v := strings.Split(s, "|")
 		p := M{}
 		schema := M{"type": "object", "properties": p, "additionalProperties": false}
 		if v[0] == "export_godot_pack" {
 			p["action"] = M{"type": "string", "maxLength": 128, "description": "Optional custom export label. Omit for active cycle name and number."}
 		}
-		if v[0] == "render_frame" {
+		if v[0] == "render_frame" || v[0] == "apply_palette_and_clean" {
 			p["frame"] = M{"type": "integer", "minimum": 1, "maximum": 600}
 		}
 		if v[0] == "set_rotation_mode" {
@@ -170,9 +170,15 @@ func stdio() {
 		a := M{"jsonrpc": "2.0", "id": q.ID}
 		switch q.Method {
 		case "initialize":
-			var p struct{ ProtocolVersion string }
+			var p struct {
+				ProtocolVersion string `json:"protocolVersion"`
+			}
 			json.Unmarshal(q.Params, &p)
-			a["result"] = M{"protocolVersion": p.ProtocolVersion, "capabilities": M{"tools": M{}}, "serverInfo": M{"name": "forja", "version": "0.9.8-beta.2-lab31"}}
+			version := "2025-06-18"
+			if p.ProtocolVersion == "2024-11-05" {
+				version = p.ProtocolVersion
+			}
+			a["result"] = M{"protocolVersion": version, "capabilities": M{"tools": M{}}, "serverInfo": M{"name": "forja", "version": "0.9.8-beta.3-mcp"}}
 		case "ping":
 			a["result"] = M{}
 		case "tools/list":

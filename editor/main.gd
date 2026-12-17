@@ -3884,7 +3884,8 @@ func configure_bridge():
 	session = Crypto.new().generate_random_bytes(16).hex_encode()
 	inbox = link_path.path_join("puente")
 	DirAccess.make_dir_recursive_absolute(inbox)
-	var path = OS.get_executable_path().get_base_dir().path_join("ForjaMCP.exe")
+	var bridge_name = "ForjaMCP.exe" if OS.get_name() == "Windows" else "ForjaMCP"
+	var path = OS.get_executable_path().get_base_dir().path_join(bridge_name)
 
 	write_text(inbox.path_join("sesion.txt"), session)
 	var config = {"mcpServers": {"forja": {"command": path, "args": ["--mcp", inbox]}}}
@@ -3949,14 +3950,22 @@ func tool_call(tool, args):
 			changed(true)
 			return {"updated": args["keys"].size(), "count": m.n()}
 		"render_frame", "apply_palette_and_clean":
-			if tool == "apply_palette_and_clean":
-				m.record()
-				m.p.clean = true
-				changed()
 			var j = args.get("frame", m.f + 1)
 			if not m.good(j) or j < 1 or j > m.n() or int(j) != j:
 				return {"error": "Cuadro fuera del ciclo"}
-			return {"png": Marshalls.raw_to_base64(m.render(int(j) - 1).save_png_to_buffer())}
+			var enable_clean = tool == "apply_palette_and_clean" and not m.p.clean
+			if enable_clean:
+				m.p.clean = true
+			var png = m.render(int(j) - 1).save_png_to_buffer()
+			if enable_clean:
+				m.p.clean = false
+			if png.is_empty():
+				return {"error": "No se pudo generar la previsualización"}
+			if enable_clean:
+				m.record()
+				m.p.clean = true
+				changed()
+			return {"png": Marshalls.raw_to_base64(png)}
 		"render_preview_gif":
 			var frames = []
 			for j in m.n():
