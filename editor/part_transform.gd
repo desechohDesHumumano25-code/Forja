@@ -231,8 +231,12 @@ func transform_key(e):
 		return false
 	return true
 
+var key_remapper: Callable
+
 func _input(e):
-	if is_visible_in_tree() and get_window() != get_tree().root and has_focus() and e is InputEventKey and transform_key(e):
-		get_viewport().set_input_as_handled()
-		return
+	if is_visible_in_tree() and get_window() != get_tree().root and has_focus() and e is InputEventKey:
+		var key = key_remapper.call(e) if key_remapper.is_valid() else e
+		if key != null and transform_key(key):
+			get_viewport().set_input_as_handled()
+			return
 	super._input(e)

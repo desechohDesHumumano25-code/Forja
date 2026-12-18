@@ -1,24 +1,31 @@
-# Forja · 0.9.8-beta.3-mcp (beta de mantenimiento)
+# Forja · Dibujo y paneles flotantes / Drawing and floating panels
 
-Creado por **Sax** · Código abierto bajo licencia **GPL-3.0**.
+**Beta pública de código fuente / Public source preview** · Godot 4.7.2 · **Sax** · GPL-3.0
 
-**Candidato privado; no sustituye la beta publicada.** Usa el perfil separado `ForjaBeta3MCP`. Probá con una copia de tu proyecto. No copies el puente ni preferencias de la beta pública. Ver `CANDIDATO_LAB31.md`.
+**Modularidad ante todo.** Dibujo y Animación comparten un proyecto, pero no obligan a usar los mismos paneles.
+**Modularity first.** Drawing and Animation share the project without forcing the same panel layout.
 
-- **Plancha:** en un proyecto vacío y a 1×, podés conservar el lienzo y las posiciones originales. Si el PNG trae su `.layout.json` válido, conserva los pivotes suministrados; sin metadatos, marca su procedencia como desconocida. No inventa pivotes anatómicos ni crea un rig enlazado.
-- **Editar → Descontaminar pieza:** corrección RGB experimental por pieza, selectiva y reversible. No modifica alfa ni pivote. La intensidad inicia al 0 %. La estimación de fondo es experimental y solo se ejecuta al pulsar su botón.
+## Español
 
+1. Descargá el código fuente de esta rama, extraelo en una carpeta nueva y abrí `editor/project.godot` en Godot 4.7.2.
+2. Pulsá F5. Probá con una copia de tu proyecto. Esta publicación no incluye un EXE nuevo; el portátil anterior no incorpora estos cambios.
+3. En un hueco de RIG, Propiedades o Claves, arrastrá para separar el panel, o mantené pulsado unos 650 ms. Volvé a arrastrarlo al marco o usá **Acoplar**. Un clic corto sin arrastre no separa el panel.
 
-## English overview
+También incluye lazo de píxeles, líneas con Shift+clic, paleta de hasta 30 colores, atajos configurables, vista flotante 1:1 y dos tutoriales. El ejercicio de Capacidades agrega Reposo y Caminata editables a la práctica, sin modificar tu proyecto.
 
-Forja is a free, open-source modular 2D animation editor for pixel art and game development. Build articulated sprites from separate parts, animate with keyframes, retouch pixels and export PNG sheets and Godot resources. An optional MCP bridge supports compatible AI assistants. The editor was developed with AI assistance.
+**Pruebas:** 28/28 comprobaciones de paneles en Godot 4.7.2 en Linux sin interfaz gráfica. La [prueba nativa de Windows](tests/dock_windows.md) se incluye para 100 % y 125 %. Falta confirmar de forma independiente el clic corto de RIG al 125 % con esta misma revisión.
 
-**Windows x64:** extract the entire Windows ZIP and run `ForjaBeta3MCP.exe`. No Go installation is needed to run the packaged application. Keep the included folders alongside the executable. The interface supports English and Spanish. Windows may display a warning for the unsigned executable. Verify the download against the published SHA-256 before use.
+## English
 
-**Public beta:** keep backups of important projects. See `BUILD.md` in the source package for build instructions and `REPORTING.md` for feedback. The full Spanish manual follows below.
+1. Download the source from this branch, extract it into a new folder, and open `editor/project.godot` in Godot 4.7.2.
+2. Press F5. Try it with a copy of your project. This preview does not ship a new Windows executable; earlier portable builds do not contain these changes.
+3. Drag an empty area of Rig, Properties, or Keys to detach the panel, or hold for about 650 ms. Drag it back to the outlined area or click **Dock**. A short click without a drag leaves it docked.
 
-## Español — inicio rápido
+Also includes a pixel lasso, Shift-click lines, a 30-color drawing palette, configurable shortcuts, a floating 1:1 preview, and two tutorials. The hands-on tutorial adds editable Idle and Walk cycles to the practice project without modifying yours.
 
-Forja es un editor libre de animación 2D por piezas para pixel art. Incluye jerarquías, claves, retoque y exportación a Godot, además de un puente MCP opcional. Descomprimí todo el ZIP de Windows x64 y abrí `ForjaBeta3MCP.exe`. No necesitás instalar Go para usar el paquete. Podés cambiar el idioma desde ES / EN. Esta es una beta: conservá copias de tus proyectos.
+**Tests:** 28/28 dock checks passed using Godot 4.7.2 in headless Linux. The [native Windows regression](tests/dock_windows.md) covers 100% and 125% scaling. The short Rig click at 125% still needs independent confirmation on this exact revision.
+
+[Changelog / Historial](CHANGELOG.md) · [Build / Compilación](BUILD.md) · [License / Licencia](LICENSE)
 
 ## Seleccionar cuadros en 0.9.8
 
@@ -43,7 +50,7 @@ El lápiz en Claves edita nombre y número. F4 permite editar los datos del cicl
 Desde **ES / EN** o **Ventana → Idioma** podés cambiar de idioma sin reiniciar. Se recuerda en esta computadora. Para crear una traducción copiá `Idiomas/es.json`, seguí `Idiomas/LEEME.txt` y elegí **Recargar idiomas**. Las entradas faltantes se muestran en español.
 
 
-Editor de animación 2D por piezas para pixel art. Descomprimí el paquete de Windows x64 y abrí **ForjaBeta3MCP.exe**. El editor funciona por sí solo. Para usar MCP, compilá por separado el puente opcional (ver BUILD.md) si no está incluido.
+Editor de animación 2D por piezas para pixel art. Descomprimí el paquete de Windows x64 y abrí **Forja_Retoque_QA.exe**. El editor funciona por sí solo. Para usar MCP, compilá por separado el puente opcional (ver BUILD.md) si no está incluido.
 
 ## Transformar una pieza en Retoque
 
@@ -59,7 +66,7 @@ El nombre del archivo aparece junto a FORJA. Un asterisco indica cambios pendien
 
 - **Retoque (F3)** abre el editor de piezas. Los cambios del PNG original se ven en todos los ciclos.
 - **Animación** reúne las herramientas de pose, incluido Orden Z (D). Los controles de reproducción, velocidad, bucle y FPS están junto a Claves. Abrí Ciclos para guardar, remuestrear o pegar texto. F4 abre el organizador.
-- **Edición por cuadro** edita únicamente el cuadro actual. N y U eligen Pincel y Goma. Cuentagotas toma una muestra de un píxel visible. Paleta permite elegir un color del proyecto. Esc vuelve a Mover desde Pincel o Goma.
+- **Edición por cuadro** edita únicamente el cuadro actual. N y U eligen Pincel y Goma. Cuentagotas toma una muestra de un píxel visible. En Dibujo, la paleta guarda hasta 30 colores de pincel independientes de la paleta del proyecto. + añade el color actual; se pueden quitar sin cambiar el PNG. Esc vuelve a Mover desde Pincel o Goma.
 - **Revisión** amplía la vista del ciclo. Espacio reproduce y pausa. Filtros alterna la previsualización. Revisar abre la hoja completa antes de exportar.
 
 Arrastrá el borde interior de cada panel para cambiar su tamaño. Un doble clic en el separador recupera la medida predeterminada. Las flechas de las cabeceras ocultan cada panel. Usá la pestaña del borde para recuperarlo. Al cerrar un panel que tenía el foco, las flechas vuelven a actuar en el lienzo.
@@ -111,7 +118,7 @@ Hacé doble clic en el nombre para editarlo en la misma fila del RIG. Enter o un
 - En Transformación → Rotación, Fina, Estable y Curva usan una grilla interna de 6×6 para reconstruir esquinas en piezas nativas 1× compatibles. Auto conserva Exacta para esas piezas. Probá Estable para comparar el movimiento con Nítida.
 - Pasá el mouse por el nombre en el RIG para consultar la escala de importación y el tamaño del bloque detectado.
 - Pulsá 1:1 para ver el lienzo a tamaño real en una ventana flotante que sigue la animación.
-- Plancha permite elegir las piezas de un PNG con fondo transparente. Los píxeles que se tocan en diagonal forman una sola pieza. Se conservan las islas de un píxel. Las piezas se importan centradas y pueden superponerse. Ctrl+Z deshace el lote. Límites de 4.194.304 píxeles, 256 islas, 8.388.608 píxeles sumando los recortes y 64 piezas en el proyecto.
+- **Agregar pieza** importa todo el PNG como una sola pieza. **Plancha** permite elegir las piezas de un PNG con fondo transparente. Los píxeles que se tocan en diagonal forman una sola pieza. Se conservan las islas de un píxel. Las piezas se importan centradas y pueden superponerse. Ctrl+Z deshace el lote. Límites de 4.194.304 píxeles, 256 islas, 8.388.608 píxeles sumando los recortes y 64 piezas en el proyecto.
 - En Paleta y exportación, cargá tu GPL y pulsá Validar paleta del ciclo. Cuenta los píxeles visibles fuera de paleta por RGB en todos los cuadros antes de la limpieza. Cargar la GPL desactiva la limpieza. Para máxima fidelidad dejá también desactivada la limpieza de uniones. La limpieza opcional puede rellenar huecos. Reserva #B000B0, #FF00FF y #FF90FF para equipo.
 - MCP 0.8.2-beta.1 incluye rotation_modes en get_rig_info. Para cambiar una pieza en todos los ciclos usá set_rotation_mode con `{"bone":0,"rotation_mode":5}`. Los modos son 0 Auto, 1 Exacta, 2 Directa, 3 Nítida, 4 Fina, 5 Estable y 6 Curva.
 
@@ -182,7 +189,7 @@ En ambos editores de píxeles usá clic izquierdo para dibujar, derecho para tom
 
 ## Tu primer ciclo
 
-El tutorial se abre una vez. Ayuda → Tutorial lo repite y Esc vuelve al proyecto. Chispa incluye 14 piezas y dos ciclos, Reposo y Saludo. Para editar una copia, abrí examples/Chispa.json y usá Ctrl+Shift+S.
+El tutorial se abre una vez. Ayuda → Tutoriales → Capacidades lo repite y Esc vuelve al proyecto. Al completar los cinco pasos, Forja añade **Reposo** y **Caminata** como ciclos editables del proyecto de práctica y señala el selector de **Claves**. Elegí uno en el desplegable para abrirlo. Al volver, tu proyecto anterior sigue intacto. Chispa incluye 14 piezas y dos ciclos, Reposo y Saludo. Para editar una copia, abrí examples/Chispa.json y usá Ctrl+Shift+S.
 
 1. Desplegá Torso, elegí Cabeza y arrastrá sobre los números de la línea de tiempo hasta el cuadro 5.
 2. Pulsá R y arrastrá para inclinar la cabeza. Probá Q y E para ajustar de a un grado. Espacio reproduce o pausa y J/L cambia de cuadro.
@@ -192,7 +199,7 @@ El tutorial se abre una vez. Ayuda → Tutorial lo repite y Esc vuelve al proyec
 ## Edición
 
 - Ctrl+O abre proyectos y Ctrl+I agrega PNG. El punto junto al nombre indica cambios. La recuperación automática usa %APPDATA%\ForjaBeta3MCP\sesion.json, separada del archivo de trabajo.
-- G mueve. Cada flecha desplaza un píxel. Con Shift+clic sobre las piezas del lienzo armás un grupo para trasladarlo. Elegí Root para desplazar todo el rig en todos los cuadros. Volvé a elegir una pieza en el árbol para salir.
+- Los valores iniciales son **M** para Mover, **R** para Rotar, **E** para Eje y **P** para Orden por profundidad. Consultalos y cambialos en Ajustes → Atajos de teclado. Cada flecha desplaza un píxel. Con Shift+clic sobre las piezas del lienzo armás un grupo para trasladarlo. Elegí Raíz para desplazar todo el rig en todos los cuadros. Volvé a elegir una pieza en el árbol para salir.
 - El ojo oculta solo en la vista del editor. La cadena abierta mantiene quieta esa rama al trasladar el conjunto o girar su padre directo en el cuadro actual. Los dos ajustes son temporales.
 - P ajusta el pivote. F espeja. D activa profundidad, arrastrá verticalmente o pulsá arriba y abajo. El valor Z mayor queda adelante, incluso entre padres e hijos. Los empates siguen el orden del proyecto.
 - Arrastrá horizontalmente sobre los valores o sus etiquetas. Shift afina el ajuste. Escala % cambia el tamaño visual del PNG en todo el proyecto.
@@ -223,3 +230,12 @@ Forja se distribuye bajo GNU GPL v3.0; el proyecto declara la misma licencia par
 ## Organización del RIG
 
 Con el árbol enfocado, Alt+← sube un nivel y Alt+→ convierte la rama en hija del hermano inmediatamente anterior. Alt+↑ y Alt+↓ cambian su posición entre hermanos, también en Claves, sin alterar el orden Z. Estas cuatro acciones están disponibles con clic derecho. Si un filtro oculta al hermano inmediato, quitá el filtro para mover la rama. No se permite que una pieza dependa de sí misma ni de sus descendientes.
+
+
+## Herramientas para desarrollo / Developer tools
+
+**Ctrl+Alt+Shift+F12** abre el panel de desarrollador. No hay botón ni menú.
+En una copia editable, **Guardar y probar** primero valida el GDScript y luego abre una vista actualizada en otra ventana con una copia del proyecto actual. Escribir no ejecuta nada. Si la nueva vista no arranca, se restaura la fuente anterior. La sesión original y su historial siguen abiertos. La consola marca la línea si Godot la informa y conserva el borrador. El EXE exportado no modifica fuentes.
+
+**Ctrl+Alt+Shift+F12** opens the developer panel. There is no button or menu entry.
+In an editable source copy, **Save and preview** checks the GDScript and opens a fresh window with a copy of the current project. Typing runs nothing. If the new window cannot start, Forja restores the previous source. The panel marks the offending line if Godot reports one, and preserves your draft. Your original session and its undo history stay open. The exported EXE does not edit source files.

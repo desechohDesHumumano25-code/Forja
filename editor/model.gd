@@ -76,6 +76,8 @@ func install(a):
 		return false
 	if not a.has_all(["W", "H", "rig", "sizes", "names", "palette", "clips", "clean", "west", "name"]):
 		return false
+	if a.has("exact_attachments") or a.has("frame_retouch") or a.clips is Array and a.clips.any(func(anim): return anim is Dictionary and anim.has("frame_retouch")):
+		a = a.duplicate(true)
 	if not good(a.W) or not good(a.H) or a.W < 8 or a.W > 1024 or a.H < 8 or a.H > 1024:
 		return false
 	for field in ["png", "rig", "sizes", "names", "palette", "clips"]:
@@ -136,6 +138,11 @@ func install(a):
 			return false
 		pic.convert(Image.FORMAT_RGBA8)
 		pics.append(pic)
+	if a.has("exact_attachments"):
+		if not _valid_exact_attachment_data(a, pics):
+			return false
+		if a.exact_attachments.is_empty():
+			a.erase("exact_attachments")
 	if not a.has("order"):
 		a.order = range(count)
 	if not a.order is Array or a.order.size() != count or not a.order.all(good):
@@ -175,6 +182,8 @@ func install(a):
 	if not a.has("seams"):
 		a.seams = false
 	for anim in [a] + a.clips:
+		if not _valid_frame_retouch_data(anim, pics, int(a.W), int(a.H)):
+			return false
 		if not anim.has("paint"):
 			anim.paint = {}
 		if not anim.paint is Dictionary:
@@ -233,6 +242,8 @@ func cycle():
 	var a = {"number": p.number, "manual_fps": p.get("manual_fps", false), "paint": p.paint}
 	for field in clip_fields:
 		a[field] = p[field]
+	if not p.get("frame_retouch", {}).is_empty():
+		a.frame_retouch = p.frame_retouch
 	return a.duplicate(true)
 
 
@@ -256,7 +267,13 @@ func save_json():
 	stash()
 	var doc = p.duplicate()
 	if not unlocked.is_empty(): doc.open_links = unlocked.keys()
-	return JSON.stringify(doc)
+	var has_moves: bool = not p.get("frame_retouch", {}).is_empty()
+	if not has_moves:
+		for clip in p.clips:
+			if not clip.get("frame_retouch", {}).is_empty():
+				has_moves = true
+				break
+	return JSON.stringify(doc, "", true, has_moves)
 
 
 func activate(i):
@@ -265,6 +282,9 @@ func activate(i):
 		p[field] = a[field]
 	p.number = a.number
 	p.paint = a.get("paint", {})
+	p.erase("frame_retouch")
+	if a.has("frame_retouch"):
+		p.frame_retouch = a.frame_retouch
 	p.manual_fps = a.get("manual_fps", false)
 	f = 0
 
@@ -335,6 +355,7 @@ func edit_clip(kind, index, label, id, count, rate, repeat):
 		p.curves = [p.curves[f].duplicate()]
 		p.curves[0].fill("linear")
 		p.paint = {}
+		p.erase("frame_retouch")
 		f = 0
 	else:
 		activate(index)
@@ -509,6 +530,12 @@ func set_length(count):
 	for key in p.paint.keys():
 		if int(key) >= count:
 			p.paint.erase(key)
+	var retouches: Dictionary = p.get("frame_retouch", {})
+	for key in retouches.keys():
+		if int(key) >= count:
+			retouches.erase(key)
+	if retouches.is_empty():
+		p.erase("frame_retouch")
 	f = mini(f, count - 1)
 	p.manual_fps = true
 	for i in images.size():
@@ -522,6 +549,14 @@ func resize():
 		if expand or int(key) % 5 == 0:
 			mapped[str(int(key) * 5 if expand else int(int(key) / 5))] = p.paint[key]
 	p.paint = mapped
+	var retouches := {}
+	for key in p.get("frame_retouch", {}):
+		if expand or int(key) % 5 == 0:
+			retouches[str(int(key) * 5 if expand else int(int(key) / 5))] = p.frame_retouch[key]
+	if retouches.is_empty():
+		p.erase("frame_retouch")
+	else:
+		p.frame_retouch = retouches
 	for field in ["frames", "keys", "curves"]:
 		var src = p[field]
 		var dst = []
@@ -573,7 +608,7 @@ func layers(row):
 
 # Quantize only the finished world transform. Keeping subpixel local keys avoids
 # accumulating drift under a rotated parent. A tie always rounds toward +infinity.
-func raster(row, i):
+func _raster_plan(row, i):
 	var tr = art(row, i)
 	var factor = scale_of(i) / p.sizes[i]
 	var angle = atan2(-tr.y.x, tr.y.y)
@@ -601,6 +636,149 @@ func raster(row, i):
 		"size": dim,
 		"bounds": bounds
 	}
+
+
+# Optional project data: [parent index, socket x/y, grip x/y].
+func _valid_exact_attachment_data(doc: Dictionary, pics: Array) -> bool:
+	var entries = doc.exact_attachments
+	if not entries is Dictionary or entries.size() > pics.size():
+		return false
+	for key in entries:
+		if not key is String or key.length() > 2 or not key.is_valid_int():
+			return false
+		var child := int(key)
+		if child < 0 or child >= pics.size() or str(child) != key:
+			return false
+		var entry = entries[key]
+		if not entry is Array or entry.size() != 5 or not entry.all(good):
+			return false
+		if not entry.all(func(value): return value == floorf(value)):
+			return false
+		var parent := int(doc.rig[child][0])
+		if parent < 0 or parent >= pics.size() or entry[0] != parent:
+			return false
+		if entry[1] < 0 or entry[2] < 0 or entry[1] >= pics[parent].get_width() or entry[2] >= pics[parent].get_height():
+			return false
+		if entry[3] < 0 or entry[4] < 0 or entry[3] >= pics[child].get_width() or entry[4] >= pics[child].get_height():
+			return false
+	return true
+
+
+func can_set_exact_attachment(child: int, socket: Vector2i, grip: Vector2i) -> bool:
+	if child < 0 or child >= images.size():
+		return false
+	var parent := int(p.rig[child][0])
+	if parent < 0 or parent >= images.size() or not _exact_1x_pair(parent, child):
+		return false
+	return Rect2i(Vector2i.ZERO, images[parent].get_size()).has_point(socket) and Rect2i(Vector2i.ZERO, images[child].get_size()).has_point(grip)
+
+
+func get_exact_attachment(child: int) -> Dictionary:
+	if not p.has("exact_attachments") or not p.exact_attachments.has(str(child)):
+		return {}
+	var e: Array = p.exact_attachments[str(child)]
+	return {"parent": int(e[0]), "socket": Vector2i(int(e[1]), int(e[2])), "grip": Vector2i(int(e[3]), int(e[4]))}
+
+
+func set_exact_attachment(child: int, socket: Vector2i, grip: Vector2i) -> bool:
+	if not can_set_exact_attachment(child, socket, grip):
+		return false
+	var old := get_exact_attachment(child)
+	if not old.is_empty() and old.socket == socket and old.grip == grip:
+		return false
+	var entries: Dictionary = p.get("exact_attachments", {}).duplicate()
+	entries[str(child)] = [int(p.rig[child][0]), socket.x, socket.y, grip.x, grip.y]
+	p.exact_attachments = entries
+	return true
+
+
+func remove_exact_attachment(child: int) -> bool:
+	if not p.has("exact_attachments") or not p.exact_attachments.has(str(child)):
+		return false
+	var entries: Dictionary = p.exact_attachments.duplicate()
+	entries.erase(str(child))
+	_write_exact_attachments(entries)
+	return true
+
+
+func clear_exact_attachments_for_piece(piece: int):
+	if not p.has("exact_attachments"):
+		return
+	var entries: Dictionary = p.exact_attachments.duplicate()
+	for key in entries.keys():
+		if int(key) == piece or int(entries[key][0]) == piece:
+			entries.erase(key)
+	_write_exact_attachments(entries)
+
+
+func _write_exact_attachments(entries: Dictionary):
+	if entries.is_empty():
+		p.erase("exact_attachments")
+	else:
+		p.exact_attachments = entries
+
+
+func _remap_exact_attachments_after_remove(piece: int):
+	if not p.has("exact_attachments"):
+		return
+	var entries := {}
+	for key in p.exact_attachments:
+		var child := int(key)
+		var entry: Array = p.exact_attachments[key]
+		var parent := int(entry[0])
+		if child == piece or parent == piece:
+			continue
+		var updated: Array = entry.duplicate()
+		updated[0] = parent - int(parent > piece)
+		entries[str(child - int(child > piece))] = updated
+	_write_exact_attachments(entries)
+
+
+func _exact_1x_pair(parent: int, child: int) -> bool:
+	for i in [parent, child]:
+		if int(p.rotation_modes[i]) != 1 or scale_of(i) != 1.0 or float(p.sizes[i]) != 1.0:
+			return false
+	return not p.rig.any(func(entry): return int(entry[0]) == child)
+
+
+func raster(row, i):
+	var plan = _raster_plan(row, i)
+	if not p.has("exact_attachments") or unlocked.has(i):
+		return plan
+	var link := get_exact_attachment(i)
+	if link.is_empty():
+		return plan
+	var parent := int(p.rig[i][0])
+	if parent != link.parent or not can_set_exact_attachment(i, link.socket, link.grip):
+		return plan
+	var socket: Vector2i = link.socket
+	var grip: Vector2i = link.grip
+	var parent_at: Vector2 = art(row, parent) * (Vector2(socket) + Vector2(0.5, 0.5))
+	var child_at: Vector2 = art(row, i) * (Vector2(grip) + Vector2(0.5, 0.5))
+	if parent_at.distance_squared_to(child_at) > 0.00000001:
+		return plan # Do not override an authored gap or other offset.
+	var other = _raster_plan(row, parent)
+	var shift: Vector2i = other.base + _raster_texel(other, socket) - plan.base - _raster_texel(plan, grip)
+	plan.base += shift
+	var bounds: Rect2i = plan.bounds
+	bounds.position += shift
+	plan.bounds = bounds
+	return plan
+
+
+# Same forward mapping as pixel_map(), evaluated for a single texel.
+func _raster_texel(plan, texel: Vector2i) -> Vector2i:
+	var q: Vector2i = texel - plan.pivot
+	if plan.flip:
+		q.x = -1 - q.x
+	match plan.turn:
+		1: q = Vector2i(-1 - q.y, q.x)
+		2: q = Vector2i(-1 - q.x, -1 - q.y)
+		3: q = Vector2i(q.y, -1 - q.x)
+	q.x += roundi(plan.a * (q.y + 0.5))
+	q.y += roundi(plan.b * (q.x + 0.5))
+	q.x += roundi(plan.a * (q.y + 0.5))
+	return q
 
 
 # Invert three reversible integer shears about pixel centers, preceded by an
@@ -768,23 +946,306 @@ func rotation_tile(i, plan, kind, canvas):
 	return tile
 
 
+# Sparse per-frame overrides. Both the source texel and destination are in
+# integer cells, but only the destination uses canvas coordinates. The guard
+# disables corrections as soon as the authored raster/scene changes.
+const FRAME_RETOUCH_LIMIT := 48
+var _retouch_png_hashes := {}
+
+
+func _clear_all_frame_retouchements():
+	for anim in [p] + p.clips:
+		anim.erase("frame_retouch")
+
+
+func prune_frame_retouch_sources(piece: int):
+	var size: Vector2i = images[piece].get_size()
+	for anim in [p] + p.clips:
+		var edits: Dictionary = anim.get("frame_retouch", {})
+		for key in edits.keys():
+			var moves: Array = edits[key].moves
+			var safe := moves.filter(func(move): return int(move[0]) != piece or (int(move[1]) < size.x and int(move[2]) < size.y))
+			if safe.size() == moves.size():
+				continue
+			if safe.is_empty():
+				edits.erase(key)
+			else:
+				edits[key].moves = safe
+		if edits.is_empty():
+			anim.erase("frame_retouch")
+
+
+func _valid_frame_retouch_data(anim: Dictionary, pics: Array, width: int, height: int) -> bool:
+	if not anim.has("frame_retouch"):
+		return true
+	var edits = anim.frame_retouch
+	if not edits is Dictionary or edits.size() > anim.frames.size():
+		return false
+	for key in edits:
+		if not key is String or key.length() > 3 or not key.is_valid_int():
+			return false
+		var frame := int(key)
+		if str(frame) != key or frame < 0 or frame >= anim.frames.size():
+			return false
+		var entry = edits[key]
+		if not entry is Dictionary or not entry.has_all(["guard", "moves"]) or entry.size() != 2:
+			return false
+		if not entry.guard is String or entry.guard.length() != 64 or not entry.guard.is_valid_hex_number():
+			return false
+		var moves = entry.moves
+		if not moves is Array or moves.is_empty() or moves.size() > FRAME_RETOUCH_LIMIT:
+			return false
+		var sources := {}
+		var destinations := {}
+		for move in moves:
+			if not move is Array or move.size() != 5 or not move.all(good):
+				return false
+			if not move.all(func(value): return floorf(value) == value and value >= 0 and value <= 4096):
+				return false
+			var piece := int(move[0])
+			if piece >= pics.size() or move[1] >= pics[piece].get_width() or move[2] >= pics[piece].get_height():
+				return false
+			if move[3] >= width or move[4] >= height:
+				return false
+			var source := Vector3i(piece, int(move[1]), int(move[2]))
+			var dest := Vector2i(int(move[3]), int(move[4]))
+			if sources.has(source) or destinations.has(dest):
+				return false
+			sources[source] = true
+			destinations[dest] = true
+	return true
+
+
+func _retouch_signature_value(value):
+	# JSON reads stored numerals as floats. Canonicalize numbers before hashing
+	# so save/reopen, duplicate, and undo produce exactly the same guard.
+	if value is float or value is int:
+		return float(value)
+	if value is Array:
+		return value.map(_retouch_signature_value)
+	if value is Dictionary:
+		var result := {}
+		for key in value:
+			result[str(key)] = _retouch_signature_value(value[key])
+		return result
+	return value
+
+
+func _frame_retouch_guard(j: int) -> String:
+	var fingerprints := []
+	for i in images.size():
+		var id: int = images[i].get_instance_id()
+		if not _retouch_png_hashes.has(id):
+			if _retouch_png_hashes.size() >= 128:
+				_retouch_png_hashes.clear()
+			_retouch_png_hashes[id] = p.png[i].sha256_text()
+		fingerprints.append(_retouch_png_hashes[id])
+	var links: Array = unlocked.keys()
+	links.sort()
+	var comparable = _retouch_signature_value([
+		1, w(), h(), p.frames[j], p.rig, p.order, p.sizes, p.get("scales", []),
+		p.rotation_modes, p.origin, p.west, p.get("exact_attachments", {}), links,
+		fingerprints
+	])
+	return JSON.stringify(comparable, "", true, true).sha256_text()
+
+
+func _retouch_native(i: int) -> bool:
+	return int(p.rotation_modes[i]) == 1 and scale_of(i) == 1.0 and float(p.sizes[i]) == 1.0
+
+
+func _retouch_is_grip(i: int, source: Vector2i) -> bool:
+	for key in p.get("exact_attachments", {}):
+		var child := int(key)
+		var link := get_exact_attachment(child)
+		if (i == child and source == link.grip) or (i == link.parent and source == link.socket):
+			return true
+	return false
+
+
+func _retouch_occupied(row: Array, plans: Dictionary, point: Vector2i, excluded = -1) -> bool:
+	for i in images.size():
+		if i == excluded:
+			continue
+		if not plans.has(i):
+			plans[i] = raster(row, i)
+		var plan: Dictionary = plans[i]
+		var kind = rotation_kind(i, plan)
+		if kind != 1:
+			if not plans.has(-1):
+				plans[-1] = {}
+			var tiles: Dictionary = plans[-1]
+			if not tiles.has(i):
+				tiles[i] = rotation_tile(i, plan, kind, Rect2i(0, 0, w(), h()))
+			var tile = tiles[i]
+			if tile != null:
+				var q: Vector2i = point - plan.base - tile[1]
+				if Rect2i(Vector2i.ZERO, tile[0].get_size()).has_point(q) and tile[0].get_pixelv(q).a > 0:
+					return true
+			continue
+		var texel: Vector2i = source_at(plan, point)
+		if texel.x >= 0 and images[i].get_pixelv(texel).a > 0:
+			return true
+	return false
+
+
+func _retouch_painted(j: int, point: Vector2i) -> bool:
+	return p.paint.get(str(j), {}).has("%d,%d" % [point.x, point.y])
+
+
+func _retouch_near(a: Vector2i, b: Vector2i) -> bool:
+	return absi(a.x - b.x) <= 1 and absi(a.y - b.y) <= 1
+
+
+# Returns validated entries [piece, source_texel, original, destination].
+# Malformed serialized records are rejected on install; stale or unsafe entries
+# fail closed here, including independently authored overlaps and deleted grips.
+func _active_frame_retouch(j: int) -> Array:
+	if p.get("clean", false) or p.get("seams", false):
+		return []
+	var entry: Dictionary = p.get("frame_retouch", {}).get(str(j), {})
+	if entry.is_empty() or entry.guard != _frame_retouch_guard(j):
+		return []
+	var row: Array = p.frames[j]
+	var canvas := Rect2i(0, 0, w(), h())
+	var plans := {}
+	var result := []
+	for move in entry.moves:
+		var piece := int(move[0])
+		var source := Vector2i(int(move[1]), int(move[2]))
+		var destination := Vector2i(int(move[3]), int(move[4]))
+		if not _retouch_native(piece) or _retouch_is_grip(piece, source) or images[piece].get_pixelv(source).a <= 0:
+			return []
+		if not plans.has(piece):
+			plans[piece] = raster(row, piece)
+		var plan: Dictionary = plans[piece]
+		var original: Vector2i = plan.base + _raster_texel(plan, source)
+		if original == destination or not canvas.has_point(original) or not canvas.has_point(destination) or not _retouch_near(original, destination):
+			return []
+		if _retouch_painted(j, original) or _retouch_painted(j, destination):
+			return []
+		if _retouch_occupied(row, plans, original, piece) or _retouch_occupied(row, plans, destination):
+			return []
+		result.append([piece, source, original, destination])
+	return result
+
+
+func has_frame_retouch() -> bool:
+	return p.get("frame_retouch", {}).has(str(f))
+
+
+func clear_frame_retouch() -> bool:
+	if not has_frame_retouch():
+		return false
+	record()
+	p.frame_retouch.erase(str(f))
+	if p.frame_retouch.is_empty():
+		p.erase("frame_retouch")
+	return true
+
+
+func retouch_frame_pixel(piece: int, from: Vector2i, to: Vector2i) -> String:
+	if p.get("clean", false) or p.get("seams", false):
+		return "filters"
+	if piece < 0 or piece >= images.size() or not _retouch_native(piece):
+		return "mode"
+	var canvas := Rect2i(0, 0, w(), h())
+	if not canvas.has_point(from) or not canvas.has_point(to):
+		return "bounds"
+	if from == to or not _retouch_near(from, to):
+		return "distance"
+	var row: Array = p.frames[f]
+	var plan: Dictionary = raster(row, piece)
+	var plans := {piece: plan}
+	var active := _active_frame_retouch(f)
+	var existing := -1
+	var source: Vector2i = source_at(plan, from)
+	if hidden_in_preview(piece):
+		return "empty"
+	for i in active.size():
+		var move: Array = active[i]
+		if move[3] == from:
+			if move[0] != piece:
+				return "occupied"
+			existing = i
+			source = move[1]
+		elif move[2] == from and move[0] == piece:
+			return "empty"
+		if move[3] == to:
+			return "occupied"
+	if source.x < 0 or images[piece].get_pixelv(source).a <= 0:
+		return "empty"
+	if _retouch_is_grip(piece, source):
+		return "grip"
+	var original: Vector2i = plan.base + _raster_texel(plan, source)
+	if not _retouch_near(original, to):
+		return "distance"
+	if (
+		_retouch_painted(f, from) or _retouch_painted(f, to)
+		or _retouch_occupied(row, plans, original, piece)
+		or (to != original and _retouch_occupied(row, plans, to))
+	):
+		return "occupied"
+	if existing < 0 and active.size() >= FRAME_RETOUCH_LIMIT:
+		return "limit"
+	record()
+	var result := []
+	for i in active.size():
+		if i != existing:
+			var move: Array = active[i]
+			result.append([move[0], move[1].x, move[1].y, move[3].x, move[3].y])
+	if original != to:
+		result.append([piece, source.x, source.y, to.x, to.y])
+	var edits: Dictionary = p.get("frame_retouch", {})
+	if result.is_empty():
+		edits.erase(str(f))
+	else:
+		edits[str(f)] = {"guard": _frame_retouch_guard(f), "moves": result}
+	if edits.is_empty():
+		p.erase("frame_retouch")
+	else:
+		p.frame_retouch = edits
+	return ""
+
+
+func _apply_frame_retouch(target: Image, j: int, preview: bool, only_piece: int):
+	# Guaranteed by the validator: no original or destination overlaps any
+	# other layer, so this preserves the regular render/blit on every other cell.
+	for move in _active_frame_retouch(j):
+		var piece: int = move[0]
+		if (only_piece >= 0 and piece != only_piece) or (preview and hidden_in_preview(piece)):
+			continue
+		target.set_pixelv(move[2], Color(0, 0, 0, 0))
+		target.set_pixelv(move[3], images[piece].get_pixelv(move[1]))
+
+
 func hit(pos):
 	var row = p.frames[f]
+	var moves := _active_frame_retouch(f)
+	var point := Vector2i(Vector2(pos).floor())
 	var ids = layers(row)
 	ids.reverse()
 	for i in ids:
 		if hidden_in_preview(i):
+			continue
+		var vacated := false
+		for move in moves:
+			if move[0] == i:
+				if move[3] == point:
+					return i
+				vacated = vacated or move[2] == point
+		if vacated:
 			continue
 		var plan = raster(row, i)
 		var kind = rotation_kind(i, plan)
 		if kind != 1:
 			var tile = rotation_tile(i, plan, kind, Rect2i(0, 0, w(), h()))
 			if tile != null:
-				var q = Vector2i(pos.floor()) - plan.base - tile[1]
+				var q = point - plan.base - tile[1]
 				if Rect2i(Vector2i.ZERO, tile[0].get_size()).has_point(q) and tile[0].get_pixelv(q).a > 0:
 					return i
 			continue
-		var v = source_at(plan, Vector2i(pos.floor()))
+		var v = source_at(plan, point)
 		if v.x >= 0 and images[i].get_pixelv(v).a > 0:
 			return i
 	return -1
@@ -827,13 +1288,17 @@ func pixel_map(plan):
 	return maps[key]
 
 
-func place_pixel(target, src, v, pos, filters):
+func place_pixel(target, src, v, pos, filters, exact_1x = false):
 	var color = src.get_pixelv(v)
 	if color.a == 0:
 		return
 	if filters and p.seams and color.to_rgba32() == 0x09090bff:
 		color = soften_overlap(src, v, target.get_pixelv(pos))
-	target.set_pixelv(pos, color if color.a == 1 else target.get_pixelv(pos).blend(color))
+	if color.a != 1:
+		var under = target.get_pixelv(pos)
+		if not exact_1x or under.a != 0:
+			color = under.blend(color)
+	target.set_pixelv(pos, color)
 
 
 # Freeze a transformed piece independently of its world position. Keep the
@@ -847,6 +1312,7 @@ func invalidate_art():
 	block_sizes.clear()
 	stamps.clear()
 	stamp_area = 0
+	_retouch_png_hashes.clear()
 
 
 func stamp(src, plan):
@@ -875,10 +1341,21 @@ func stamp(src, plan):
 	return stamps[key]
 
 
-func blit(target, src, dst, canvas):
+func blit(target, src, dst, canvas, exact_1x = false):
 	var region = canvas.intersection(Rect2i(dst, src.get_size()))
-	if region.has_area():
-		target.blend_rect(src, Rect2i(region.position - dst, region.size), region.position)
+	if not region.has_area():
+		return
+	var rect = Rect2i(region.position - dst, region.size)
+	if not exact_1x:
+		target.blend_rect(src, rect, region.position)
+		return
+	# Copy straight RGBA over empty pixels. Only use the blend where alpha existed.
+	var under = target.get_region(region)
+	target.blit_rect_mask(src, src, rect, region.position)
+	if not under.is_invisible():
+		var mixed = under.duplicate()
+		mixed.blend_rect(src, rect, Vector2i.ZERO)
+		target.blit_rect_mask(mixed, under, Rect2i(Vector2i.ZERO, region.size), region.position)
 
 
 func render(j, preview = false, filters = true, only_piece = -1):
@@ -904,19 +1381,20 @@ func render(j, preview = false, filters = true, only_piece = -1):
 				else:
 					blit(target, rotated[0], dst, canvas)
 			continue
+		var exact_1x = int(p.rotation_modes[i]) == 1 and scale_of(i) == 1.0 and float(p.sizes[i]) == 1.0
 		if plan.turn == 0 and plan.b == 0 and plan.size == plan.extent and not (filters and p.seams):
 			var dst = plan.base - plan.pivot
 			if plan.flip:
 				dst.x = plan.base.x + plan.pivot.x - plan.size.x
 				src = src.duplicate()
 				src.flip_x()
-			blit(target, src, dst, canvas)
+			blit(target, src, dst, canvas, exact_1x)
 			continue
 		if plan.extent.x * plan.extent.y <= 32768:
 			if not (filters and p.seams):
 				var tile = stamp(src, plan)
 				if tile != null:
-					blit(target, tile[0], plan.base + tile[1], canvas)
+					blit(target, tile[0], plan.base + tile[1], canvas, exact_1x)
 					continue
 			var mapped = pixel_map(plan)
 			var points: PackedVector2Array = mapped[0]
@@ -925,7 +1403,7 @@ func render(j, preview = false, filters = true, only_piece = -1):
 			for index in points.size():
 				var pos = origin + Vector2i(points[index])
 				if canvas.has_point(pos):
-					place_pixel(target, src, Vector2i(samples[index]), pos, filters)
+					place_pixel(target, src, Vector2i(samples[index]), pos, filters, exact_1x)
 			continue
 		var region = canvas.intersection(plan.bounds)
 		for y in range(region.position.y, region.end.y):
@@ -933,7 +1411,8 @@ func render(j, preview = false, filters = true, only_piece = -1):
 				var v = source_at(plan, Vector2i(x, y))
 				if v.x < 0:
 					continue
-				place_pixel(target, src, v, Vector2i(x, y), filters)
+				place_pixel(target, src, v, Vector2i(x, y), filters, exact_1x)
+	_apply_frame_retouch(target, j, preview, only_piece)
 	if filters and p.clean:
 		clean(target)
 	if only_piece < 0:
@@ -1011,6 +1490,8 @@ func reparent_bone(parent):
 			row[k][1] = t.origin.y - r[k][2]
 			row[k][2] = rad_to_deg(t.get_rotation())
 			a.keys[j][k] = true
+	if int(p.rig[k][0]) != int(parent):
+		remove_exact_attachment(k)
 	p.rig = r
 	unlocked.erase(k)
 	return true
@@ -1098,6 +1579,7 @@ func add_png(im, label, scale, replace, snapshot=true):
 		p.scales[0] = 100
 		p.rotation_modes[0] = 0
 		hidden.clear()
+		preview_revealed.clear()
 		unlocked.clear()
 		replace = true
 	if not replace:
@@ -1127,6 +1609,9 @@ func add_png(im, label, scale, replace, snapshot=true):
 				a.frames[j].append([0, 0, 0, top, 0])
 				a.keys[j].append(j == 0)
 				a.curves[j].append("linear")
+	if replace:
+		_clear_all_frame_retouchements()
+		clear_exact_attachments_for_piece(k)
 	im.convert(Image.FORMAT_RGBA8)
 	images[k] = im
 	p.pivot_status[k] = "unknown"
@@ -1141,6 +1626,8 @@ func remove():
 		if int(r[0]) == k:
 			return false
 	record()
+	_clear_all_frame_retouchements()
+	_remap_exact_attachments_after_remove(k)
 	if p.has("tree_order"):
 		var order = tree_order()
 		order.erase(k)
@@ -1158,6 +1645,7 @@ func remove():
 	p.branches = state
 	p.order = range(images.size())
 	hidden.clear()
+	preview_revealed.clear()
 	unlocked.clear()
 	for a in [p] + p.clips:
 		for field in ["frames", "keys", "curves"]:
@@ -1388,6 +1876,8 @@ func apply_keys(list):
 
 
 func set_size(width, height):
+	if width != w() or height != h():
+		_clear_all_frame_retouchements()
 	for r in p.rig:
 		if r[0] == -1:
 			r[1] += floor(width / 2.) - floor(w() / 2.)
@@ -1401,11 +1891,13 @@ func demo():
 	history.clear()
 	future.clear()
 	hidden.clear()
+	preview_revealed.clear()
 	unlocked.clear()
 
 
 # View-only switches are intentionally absent from JSON and export.
 var hidden = {}
+var preview_revealed = {}
 # Open links are indexed by the child, independently of its siblings.
 var unlocked = {}
 
@@ -1414,20 +1906,38 @@ var unlocked = {}
 const HIDE_BRANCH = "branch"
 
 
-func inherits_hidden(i):
+func parent_hides_in_preview(i):
 	if hidden.is_empty():
 		return false
 	while i >= 0 and not unlocked.has(i):
 		i = int(p.rig[i][0])
-		if i < 0 or unlocked.has(i):
+		if i < 0 or unlocked.has(i) or preview_revealed.has(i):
 			break
 		if is_same(hidden.get(i), HIDE_BRANCH):
 			return true
 	return false
 
 
+func inherits_hidden(i):
+	return not preview_revealed.has(i) and parent_hides_in_preview(i)
+
+
 func hidden_in_preview(i):
 	return hidden.has(i) or inherits_hidden(i)
+
+
+func toggle_eye_preview(i: int):
+	if hidden_in_preview(i):
+		hidden.erase(i)
+		if parent_hides_in_preview(i):
+			preview_revealed[i] = true
+	else:
+		preview_revealed.erase(i)
+		if not parent_hides_in_preview(i):
+			hidden[i] = HIDE_BRANCH
+	for key in preview_revealed.keys():
+		if not parent_hides_in_preview(key):
+			preview_revealed.erase(key)
 
 
 func scale_of(i):

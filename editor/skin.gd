@@ -130,6 +130,11 @@ func build(data):
 			t.set_color("font_color" if state == "normal" else "font_" + state + "_color", variation, color)
 			t.set_color("icon_" + state + "_color", variation, color)
 		t.set_color("font_focus_color", variation, colors.ink if variation == "Primary" else colors.text)
+	t.set_type_variation("PanelHandle", "Button")
+	t.set_font("font", "PanelHandle", BOLD)
+	t.set_font_size("font_size", "PanelHandle", 15)
+	t.set_stylebox("normal", "PanelHandle", surface("control", "accent", .64, 6))
+	t.set_stylebox("hover", "PanelHandle", surface("hover", "accent", .90, 6))
 	t.set_type_variation("ViewButton", "Button")
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var compact = t.get_stylebox(state, "Button").duplicate()

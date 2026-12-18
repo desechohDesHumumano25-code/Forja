@@ -1,0 +1,16 @@
+Forja · Dibujo QA / Drawing QA (Lazo y paneles flotantes)
+
+Extraé este ZIP en una carpeta nueva, abrí editor/project.godot con Godot 4.7.2 y pulsá F5. Es el código fuente de prueba, no el EXE anterior.
+
+• Dibujo → Pincel (N): hacé un clic y soltá. Mantené Shift y hacé clic en otro píxel para unir los dos puntos. Ctrl+Z deshace la línea, no el primer punto.
+• Lupa: elegila y arrastrá en el lienzo para acercar o alejar. La rueda sobre el lienzo sigue haciendo zoom. Sobre el número de grosor, cambia el pincel.
+• Paleta de Dibujo: elegí el color junto al grosor. En la paleta, + lo agrega; podés quitarlo después. Hasta 30 colores de dibujo, independientes de la paleta de limpieza/exportación.
+• Selección → Lazo: un clic marca un píxel; arrastrá alrededor de un área y soltá para cerrar la forma. Arrastrá su contenido para moverlo. Esc cancela el gesto en curso o limpia la selección, sin salir de Dibujo.
+• RIG, Propiedades y Claves: arrastrá un hueco del panel para separarlo o mantenelo pulsado durante 0,65 s. El marco blanco y azul indica dónde devolverlo; arrastrá ahí o pulsá «Acoplar». F8 muestra Claves en Dibujo.
+• Animación: M mueve, R rota, E ajusta el eje y P cambia el orden por profundidad. Consultá y cambiá las teclas en Ajustes → Atajos de teclado. El menú de clic derecho del pincel muestra los nombres de las brochas.
+• Vista 1:1: el recuadro flotante no le quita el foco al editor. Arrastralo para moverlo; clic derecho o Esc para cerrarlo.
+• En Claves, + Clave pone la clave en la pieza y el cuadro actuales; Guardar es para el ciclo.
+• Al completar los cinco pasos de Capacidades se agregan Reposo y Caminata como ciclos reales en las Claves de la práctica. Una flecha señala dónde elegirlos. Tu proyecto original no cambia. El recorrido aparte de Ayuda enseña los menús y dónde cambiar los atajos, sin editar el proyecto.
+• El panel de fuentes no está en menús. Su acceso y su flujo de Guardar y probar están en el README. No se ejecuta nada mientras escribís.
+
+EN: Extract to a new folder, open editor/project.godot in Godot 4.7.2, then press F5. This is the test source, not the previous portable EXE. Click and release with Pencil, then Shift+click to connect to the previous point. Choose the magnifier and drag to zoom. The Drawing palette stores up to 30 colors, independent of export cleanup. Choose Lasso: click for one pixel or drag a loop, then release to close it. Esc cancels the gesture or clears the selection without leaving Drawing. Drag an empty spot in Rig, Properties, or Keys to float it, or hold for 0.65 seconds; drop in the visible outline or click Dock. Keys and Save cycle are separate actions. The tutorial adds editable Idle and Walk cycles to the practice project and points to the Keys selector. Your original project remains unchanged.

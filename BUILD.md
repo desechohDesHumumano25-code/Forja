@@ -1,6 +1,8 @@
-# Compilar Forja 0.9.8-beta.3-mcp
+# Compilar Forja / Build Forja
 
-El ZIP Windows x64 de esta candidata se exportó desde Linux con Godot Standard 4.7.2 oficial y sus plantillas correspondientes. Para reproducir el entorno de la exportación usá Godot Standard 4.7.2 con las plantillas de la misma versión. Las 18 suites y 44 comprobaciones focalizadas de Beta 2 son evidencia histórica en Godot 4.8. Para Beta 3, la aceptación del puente se verifica por separado con Godot 4.7.2 en Linux.
+Esta publicación distribuye el código fuente, no un EXE nuevo. Abrí `editor/project.godot` con Godot Standard 4.7.2. Para compilar, instalá las plantillas de exportación de la misma versión.
+
+This preview ships source code, not a new executable. Open `editor/project.godot` with Godot Standard 4.7.2. Install matching export templates before building.
 
 ## Compilar el editor
 
@@ -10,12 +12,12 @@ Agregá godot al PATH. En PowerShell, desde la raíz del repositorio, ejecutá:
 New-Item -ItemType Directory -Force -Path dist | Out-Null
 godot --headless --path editor --import
 godot --headless --path editor -s ../tests/sync_author.gd
-godot --headless --path editor --export-release "Windows Desktop" ../dist/ForjaBeta3MCP.exe
-Copy-Item Temas,Idiomas,licenses,examples,LICENSE,README.md,CHANGELOG.md,REPORTING.md,art/Forja.ico -Destination dist -Recurse -Force
-.\dist\ForjaBeta3MCP.exe
+godot --headless --path editor --export-release "Windows Desktop" ../dist/Forja_Dibujo_QA.exe
+Copy-Item Temas,Idiomas,licenses,examples,LICENSE,README.md,CHANGELOG.md,QA,art/Forja.ico -Destination dist -Recurse -Force
+.\dist\Forja_Dibujo_QA.exe
 ```
 
-El preset integra los datos y el icono en un ejecutable gráfico. El editor funciona sin el puente MCP; el ZIP principal de Windows no lo incluye: el puente se distribuye aparte bajo el nombre ForjaMCP.exe, que debe colocarse junto al editor compatible.
+El preset integra los datos y el icono en un ejecutable gráfico. El editor funciona sin el puente MCP; la receta de exportación anterior no lo incluye: el puente se distribuye aparte bajo el nombre ForjaMCP.exe, que debe colocarse junto al editor compatible.
 
 ## Compilar el puente MCP opcional por separado
 
@@ -30,7 +32,7 @@ Pop-Location
 El cliente MCP invoca el ejecutable del puente con esta línea y se comunica por entrada y salida estándar.
 
 ```powershell
-.\dist\ForjaMCP.exe --mcp "$env:APPDATA\ForjaBeta3MCP\puente"
+.\dist\ForjaMCP.exe --mcp "$env:APPDATA\ForjaRetoqueQA\puente"
 ```
 
 ## Prueba automatizada opcional en Linux

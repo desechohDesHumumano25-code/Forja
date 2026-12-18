@@ -1,5 +1,20 @@
 # Changelog / Historial
 
+## Dibujo y paneles flotantes / Drawing and floating panels
+
+- ES: separá RIG, Propiedades y Claves arrastrando un hueco o manteniéndolo pulsado. El marco indica dónde acoplar.
+- EN: detach Rig, Properties and Keys by dragging or holding an empty area. An outline marks the docking target.
+- ES: lazo, paleta de 30 colores, líneas con Shift+clic, atajos configurables y dos tutoriales.
+- EN: pixel lasso, 30-color palette, Shift-click lines, configurable shortcuts, and two tutorials.
+- 28/28 pruebas de paneles en Linux / headless Linux dock checks. [Windows QA](tests/dock_windows.md).
+
+## 0.9.8-beta.3-retoque-qa — candidata privada / private candidate
+
+- Retoque no destructivo de un píxel en un solo cuadro. Protege el agarre y conserva la textura fuente, el giro y los demás cuadros.
+- El guardado, el PNG 1× y el exportador de planchas conservan la corrección.
+- Non-destructive single-frame pixel retouch. The grip, source texture, rotation and other frames are preserved.
+- Save, 1× PNG and atlas export preserve the retouch. See [QA notes](QA/CANDIDATA_RETOQUE_ES_EN.md) for platform coverage.
+
 ## 0.9.8-beta.3-mcp — mantenimiento
 
 - Puente local opcional. El rechazo de un cuadro inválido no cambia el proyecto ni consume deshacer. Una aplicación válida habilita la limpieza de exportación y se puede deshacer.

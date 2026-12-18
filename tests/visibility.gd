@@ -19,7 +19,14 @@ func run():
 	var eye = ui.EYE_BUTTON
 	var link = ui.LINK_BUTTON
 	click.call(7,eye)
-	assert(m.hidden_in_preview(8) and ui.tree_items[8].is_button_disabled(0,0))
+	assert(m.hidden_in_preview(8) and not ui.tree_items[8].is_button_disabled(0,0))
+	var links: Dictionary = m.unlocked.duplicate()
+	var document: String = m.save_json()
+	click.call(8,eye)
+	assert(not m.hidden_in_preview(8) and m.hidden_in_preview(7))
+	assert(m.unlocked == links and m.save_json() == document and m.render(0).get_data() == export_pixels)
+	click.call(8,eye)
+	assert(m.hidden_in_preview(8) and m.hidden_in_preview(7))
 	var hidden_leg = m.render(0,true).get_data()
 	click.call(7,link)
 	assert(m.hidden_in_preview(7) and not m.hidden_in_preview(8))
