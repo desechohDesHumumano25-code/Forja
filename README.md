@@ -5,7 +5,21 @@
 **Modularidad ante todo.** Dibujo y Animación comparten un proyecto, pero no obligan a usar los mismos paneles.
 **Modularity first.** Drawing and Animation share the project without forcing the same panel layout.
 
-## Español
+## Descargar para Windows x64 / Download for Windows x64
+
+**Para abrir Forja sin instalar Godot, descargá uno de estos paquetes de Windows.** Extraé todo el ZIP en una carpeta nueva antes de abrir el `.exe`. El botón «Code → Download ZIP» y los archivos «Source code» contienen solo código fuente.
+
+| Uso / Purpose | Descarga directa / Direct download | Abrir / Launch |
+| --- | --- | --- |
+| Candidata de exportación Godot (sin MCP) / Godot export test (no MCP) | [Windows x64 · ZIP con EXE](https://github.com/desechohDesHumumano25-code/Forja/releases/download/v0.9.8-beta.3-export-qa/Forja_Candidato_Exportacion_Windows_x64.zip) | `Forja_Exportacion_QA.exe` |
+| Editor Beta 3 compatible con MCP / MCP-compatible Beta 3 editor | [Windows x64 · ZIP con EXE](https://github.com/desechohDesHumumano25-code/Forja/releases/download/v0.9.8-beta.3/Forja-v0.9.8-beta.3-Windows-x64.zip) | `ForjaBeta3MCP.exe` |
+| Puente opcional para Codex / Optional bridge for Codex | [Windows x64 · ZIP con puente](https://github.com/desechohDesHumumano25-code/Forja/releases/download/v0.9.8-beta.3/Forja-v0.9.8-beta.3-MCP-Windows-x64.zip) | Extraé `ForjaMCP.exe` junto al editor Beta 3 / Extract next to the Beta 3 editor |
+
+**To run Forja without installing Godot**, use one of the Windows packages above, extract the entire ZIP, and open the listed executable. The export test has no MCP support. The bridge alone is not the editor. «Code → Download ZIP» and «Source code» are source-only downloads.
+
+Los paquetes publicados corresponden a sus respectivas versiones. Las instrucciones de abajo son para probar **el código de esta rama**, no para instalar el paquete de Windows. / The published packages match their tagged versions. The instructions below are for testing **this branch's source**, not installing the Windows package.
+
+## Español · probar el código de esta rama
 
 1. Descargá el código fuente de esta rama, extraelo en una carpeta nueva y abrí `editor/project.godot` en Godot 4.7.2.
 2. Pulsá F5. Probá con una copia de tu proyecto. Esta publicación no incluye un EXE nuevo; el portátil anterior no incorpora estos cambios.
@@ -15,7 +29,7 @@ También incluye lazo de píxeles, líneas con Shift+clic, paleta de hasta 30 co
 
 **Pruebas:** 28/28 comprobaciones de paneles en Godot 4.7.2 en Linux sin interfaz gráfica. La [prueba nativa de Windows](tests/dock_windows.md) se incluye para 100 % y 125 %. Falta confirmar de forma independiente el clic corto de RIG al 125 % con esta misma revisión.
 
-## English
+## English · test this branch's source
 
 1. Download the source from this branch, extract it into a new folder, and open `editor/project.godot` in Godot 4.7.2.
 2. Press F5. Try it with a copy of your project. This preview does not ship a new Windows executable; earlier portable builds do not contain these changes.
