@@ -11,7 +11,7 @@ var baked = Button.new()
 func continuous():
 	# A paused pose equal to F1 must not shift just because a different tab or
 	# frame number changes the preview renderer. Keep smooth playback intact.
-	if workspace != 1 or baked.button_pressed or checks.effects.button_pressed:
+	if workspace != 1 or baked.button_pressed or checks.effects.button_pressed or m.a_has_experimental_light():
 		return false
 	return playing or (m.f != 0 and m.p.frames[m.f] != m.p.frames[0])
 
@@ -494,7 +494,7 @@ func about_forja():
 	var dialog = AcceptDialog.new()
 	add_child(dialog)
 	dialog.title = "Acerca de Forja"
-	dialog.dialog_text = tr("Forja v0.9.8 Beta · por ") + AUTHOR + tr("\nAnimación 2D por piezas · GNU GPL v3.0")
+	dialog.dialog_text = tr("Forja v0.9.8 Beta · por ") + AUTHOR + tr("\nAnimación 2D por piezas · GNU GPL v3.0") + "\n\n" + retouch_text("La IA no es tu enemiga", "AI is not your enemy")
 	dialog.visibility_changed.connect(func():
 		if not dialog.visible: dialog.queue_free()
 	)
@@ -547,6 +547,10 @@ func view_entries():
 		["Vista 1:1",toggle_native],["Acercar    +",magnify.bind(1.25)],["Alejar    −",magnify.bind(0.8)],["Encuadrar    Inicio",fit]]
 	if workspace != 3:
 		items.append([retouch_text("Imagen de referencia…", "Reference image…"), open_reference_controls])
+		items.append([retouch_text("Iluminación experimental…", "Experimental lighting…"), open_experimental_light])
+		if experimental_light_visible() or m.a_has_experimental_light():
+			var light_label: String = retouch_text("Mostrar sol y brillo", "Show sun and highlights") if experimental_light_hidden() else retouch_text("Ocultar sol y brillo", "Hide sun and highlights")
+			items.append([light_label, experimental_light_toggle_visibility])
 	if workspace == 2:
 		var options := []
 		for i in CENTER_BACKGROUNDS.size():
@@ -2699,6 +2703,8 @@ func _ready():
 	note.add_theme_color_override("font_color", mint)
 	txt(foot, "Forja", muted, 12)
 	m.demo()
+	var show_light_demo := false
+	var recovered := false
 	developer_preview_token = DeveloperPanel.preview_token()
 	if not developer_preview_token.is_empty():
 		var preview_path := DeveloperPanel.preview_dir(developer_preview_token)
@@ -2710,7 +2716,11 @@ func _ready():
 	elif FileAccess.file_exists(autosave_path):
 		var a = JSON.parse_string(FileAccess.get_file_as_string(autosave_path))
 		if m.install(a):
+			recovered = true
 			note.text = "Sesión recuperada"
+	if developer_preview_token.is_empty() and not recovered:
+		var light_demo := experimental_light_demo_data()
+		show_light_demo = not light_demo.is_empty() and m.install(light_demo)
 	link_path = ProjectSettings.globalize_path("user://")
 	if developer_preview_token.is_empty():
 		configure_bridge()
@@ -2723,6 +2733,8 @@ func _ready():
 	fit.call_deferred()
 	if not developer_preview_token.is_empty():
 		developer_preview_ready.call_deferred()
+	elif show_light_demo:
+		note.text = retouch_text("Muestra de luz: arrastrá el sol para ver cómo cambia el brillo.", "Lighting demo: drag the sun to see the highlights change.")
 	elif not FileAccess.file_exists("user://welcome-v1"):
 		write_text("user://welcome-v1", "1")
 		start_lesson.call_deferred()
@@ -2848,6 +2860,8 @@ func update_view(reset = true):
 	tracks.queue_redraw()
 	board.queue_redraw()
 	refreshing = false
+	if experimental_light_preview_active() and (experimental_light_frame != m.f or experimental_light_render_cycle != int(m.p.number)):
+		experimental_light_queue()
 	progress_lesson()
 
 
@@ -2855,7 +2869,7 @@ func texture_for(j):
 	if not cache.has(j):
 		if cache.size() >= maxi(2, int(12000000 / (m.w() * m.h()))):
 			cache.clear()
-		cache[j] = ImageTexture.create_from_image(m.render(j, true, checks.effects.button_pressed))
+		cache[j] = ImageTexture.create_from_image(m.render(j, true, checks.effects.button_pressed, -1, not experimental_light_hidden()))
 	return cache[j]
 
 
@@ -2992,6 +3006,9 @@ func draw_board():
 			board.draw_texture_rect(center_drag.move_patch,region,false)
 		else:
 			board.draw_texture_rect(part_preview if assembly and part_preview else board_texture, area, false)
+	if experimental_light_preview_active() and experimental_light_preview != null and experimental_light_frame == m.f and experimental_light_render_cycle == int(m.p.number):
+		board.draw_rect(area, center_paper())
+		board.draw_texture_rect(experimental_light_preview,area,false)
 	if workspace == 2 and drawing_draft_texture != null and drawing_draft_model == m and (not center_drag.has("move_base") or center_drag.end == center_drag.start):
 		board.draw_texture_rect(drawing_draft_texture, area, false)
 	draw_canvas_reference(area)
@@ -3005,6 +3022,9 @@ func draw_board():
 		board.draw_rect(selected, Color(gold, .30))
 		board.draw_rect(selected.grow(1), gold, false, 1.5)
 	draw_rig_box()
+	var applied_sun = experimental_light_canvas_sun()
+	if applied_sun is Vector2:
+		draw_experimental_light_sun(applied_sun)
 	if workspace != 3 and not rig_box.has_area() and not playing and mode.selected < 6 and (root_mode or not m.hidden_in_preview(m.k)):
 		var center = offset + current().origin * zoom
 		for i in multi:
@@ -3248,6 +3268,8 @@ func draw_tracks():
 
 
 func changed(full = false):
+	experimental_light_preview_cache.clear()
+	experimental_light_frame = -1
 	selected_column = -1
 	playing = false
 	dirty = true
@@ -4940,6 +4962,8 @@ func draw_center_tools():
 
 
 func canvas_input(e):
+	if experimental_light_input(e):
+		return
 	# In Retoque, secondary click samples the composite, not the reference
 	# overlay. Never let this gesture change the active tool or pan the view.
 	if workspace == 0 and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
@@ -5216,6 +5240,10 @@ func painting_key(e: InputEventKey) -> bool:
 
 
 func _input(e):
+	if experimental_light_preview_active() and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+		experimental_light_cancel()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(lesson_cycle_spotlight) and lesson_cycle_spotlight.filter_event(e):
 		return
 	watch_dock_press(e)
@@ -5943,6 +5971,8 @@ func reset_demo():
 		return
 	reset_selection()
 	current_path = ""
+	experimental_light_cancel()
+	experimental_light_hidden_owner = null
 	m.demo()
 	changed(true)
 	fit()
@@ -5953,6 +5983,8 @@ func blank():
 		return
 	if lesson_guard():
 		return
+	experimental_light_cancel()
+	experimental_light_hidden_owner = null
 	reset_selection()
 	var a = m.cycle()
 	a.fps = 10
@@ -6572,7 +6604,7 @@ func redraw_live_retouch():
 	live_retouch_queued = false
 	if painted_model == m and painted_index == m.k and assembly and not root_mode:
 		m.invalidate_art()
-		board_texture = ImageTexture.create_from_image(m.render(m.f, true, checks.effects.button_pressed))
+		board_texture = ImageTexture.create_from_image(m.render(m.f, true, checks.effects.button_pressed, -1, not experimental_light_hidden()))
 		board.queue_redraw()
 
 
@@ -7984,3 +8016,302 @@ func drawing_can_switch_document() -> bool:
 		note.text = retouch_text("Guardá tu dibujo o salí de Dibujo antes de cambiar de proyecto.", "Save your drawing or leave Drawing before changing projects.")
 		return false
 	return true
+
+	
+## Experimental finishing tools. The regular canvas, project and exports ignore
+## the transient preview until a user explicitly applies the generated layer.
+const ExperimentalLightPanel = preload("res://experimental_light_panel.gd")
+const ExperimentalLightDemoPath := "res://demo_luz_experimental.json"
+var experimental_light_panel: Window
+var experimental_light_owner
+var experimental_light_hidden_owner
+var experimental_light_options := {"assignments": {}, "strength": 1.0, "range": 5, "whole_cycle": false}
+var experimental_light_position := Vector2.ZERO
+var experimental_light_preview: ImageTexture
+var experimental_light_frame := -1
+var experimental_light_render_cycle := -1
+var experimental_light_original := false
+var experimental_light_drag := false
+var experimental_light_drag_offset := Vector2.ZERO
+var experimental_light_closed_grab := false
+var experimental_light_closed_grab_start := Vector2.ZERO
+var experimental_light_closed_moved := false
+var experimental_light_closed_preview_cycle := -1
+var experimental_light_preview_cache: Dictionary = {}
+var experimental_light_editing := false
+var experimental_light_recorded := false
+var experimental_light_dirty := false
+var experimental_light_queued := false
+
+func experimental_light_visible() -> bool:
+	return is_instance_valid(experimental_light_panel) and experimental_light_panel.visible and experimental_light_owner == m and workspace != 3
+
+func experimental_light_hidden() -> bool:
+	return experimental_light_hidden_owner == m
+
+func experimental_light_toggle_visibility() -> void:
+	experimental_light_hidden_owner = null if experimental_light_hidden() else m
+	if is_instance_valid(experimental_light_panel):
+		experimental_light_panel.set_sun_hidden(experimental_light_hidden())
+	experimental_light_drag = false
+	experimental_light_closed_grab = false
+	cache.clear()
+	update_view(false)
+	experimental_light_refresh()
+
+func experimental_light_preview_active() -> bool:
+	if experimental_light_hidden():
+		return false
+	return experimental_light_visible() or (workspace != 3 and experimental_light_owner == m and experimental_light_closed_preview_cycle == int(m.p.get("number",-2)))
+
+func experimental_light_demo_data() -> Dictionary:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(ExperimentalLightDemoPath))
+	return data if data is Dictionary else {}
+
+func experimental_light_frame_options() -> Dictionary:
+	var saved: Dictionary = m.experimental_light_saved_options(m.f)
+	if not saved.get("assignments",{}).is_empty() or not (m.experimental_light_saved_position(m.f) is Vector2):
+		return saved
+	# Recover only missing recipes from the identical bundled rig, never guess
+	# materials on arbitrary projects or write changes just by opening them.
+	var demo := experimental_light_demo_data()
+	if m.p.get("names") != demo.get("names") or m.p.get("png") != demo.get("png"):
+		return saved
+	var demo_entries: Dictionary = demo.get("experimental_light", {})
+	var first: Dictionary = demo_entries.get("%d:0" % int(demo.get("number",0)), {})
+	return first.get("recipe", {}).duplicate(true)
+
+func experimental_light_load_frame() -> void:
+	experimental_light_preview_cache.clear()
+	experimental_light_owner = m
+	var saved_pos = m.experimental_light_saved_position(m.f)
+	experimental_light_position = saved_pos if saved_pos is Vector2 else Vector2(0.18*m.w(),0.24*m.h())
+	experimental_light_options = {"assignments": {}, "strength": 1.0, "range": 5, "whole_cycle": false}
+	experimental_light_options.merge(experimental_light_frame_options(),true)
+
+func open_experimental_light() -> void:
+	if lesson_guard() or m.p.is_empty():
+		return
+	if m.w()*m.h() > m.EXPERIMENTAL_LIGHT_PX:
+		note.text = retouch_text("Este lienzo supera el límite de la prueba de luz.", "This canvas exceeds the experimental light limit.")
+		return
+	if not is_instance_valid(experimental_light_panel):
+		experimental_light_panel = ExperimentalLightPanel.new()
+		experimental_light_panel.hide()
+		add_child(experimental_light_panel)
+		experimental_light_panel.options_changed.connect(experimental_light_change)
+		experimental_light_panel.confirm_requested.connect(experimental_light_apply)
+		experimental_light_panel.cancel_requested.connect(experimental_light_cancel)
+		experimental_light_panel.original_requested.connect(experimental_light_toggle_original)
+		experimental_light_panel.retouch_requested.connect(experimental_light_start_retouch)
+		experimental_light_panel.visibility_toggle_requested.connect(experimental_light_toggle_visibility)
+	experimental_light_panel.set_english(languages.selected.get_slice("_",0)=="en")
+	experimental_light_panel.set_sun_hidden(experimental_light_hidden())
+	if not experimental_light_visible() and (not experimental_light_preview_active() or experimental_light_hidden()):
+		experimental_light_load_frame()
+	experimental_light_closed_preview_cycle = -1
+	experimental_light_editor_reset()
+	experimental_light_panel.set_pieces(PackedStringArray(m.p.names), experimental_light_options.get("assignments",{}),m.k)
+	experimental_light_panel.update_options(experimental_light_options)
+	experimental_light_panel.set_status(retouch_text("Elegí una pieza y un material. Después arrastrá el sol en el lienzo.", "Select a part and material, then drag the sun on the canvas."))
+	experimental_light_panel.show_panel()
+	if workspace != 1:
+		stop_for_edit()
+	experimental_light_refresh()
+
+func experimental_light_editor_reset():
+	experimental_light_closed_grab = false
+	experimental_light_closed_moved = false
+	experimental_light_drag = false
+	experimental_light_recorded = false
+	experimental_light_editing = false
+	experimental_light_original = false
+
+func experimental_light_change(options: Dictionary) -> void:
+	experimental_light_preview_cache.clear()
+	experimental_light_options.merge(options.duplicate(true),true)
+	experimental_light_original = false
+	experimental_light_editing = false
+	experimental_light_queue()
+
+func experimental_light_set_position(pos: Vector2) -> void:
+	if pos != experimental_light_position:
+		experimental_light_preview_cache.clear()
+	experimental_light_position = pos
+	experimental_light_queue()
+
+func experimental_light_queue() -> void:
+	if experimental_light_queued:
+		return
+	experimental_light_queued = true
+	experimental_light_refresh.call_deferred()
+
+func experimental_light_refresh() -> void:
+	experimental_light_queued = false
+	if not experimental_light_preview_active() or experimental_light_editing:
+		return
+	var key := Vector2i(int(m.p.number),m.f)
+	if playing and experimental_light_preview_cache.has(key):
+		experimental_light_preview = experimental_light_preview_cache[key]
+		experimental_light_frame = m.f
+		experimental_light_render_cycle = key.x
+		board.queue_redraw()
+		return
+	var image: Image
+	if experimental_light_original:
+		image = m.render(m.f,false,true,-1,false)
+	elif experimental_light_options.get("assignments",{}).is_empty():
+		image = m.render(m.f)
+	else:
+		image = m.experimental_light_preview_frame(m.f,experimental_light_position,experimental_light_options)
+	experimental_light_preview = ImageTexture.create_from_image(image)
+	if playing:
+		var limit := clampi(int(12000000.0 / maxi(1, 4*m.w()*m.h())), 1, 64)
+		if experimental_light_preview_cache.size() >= limit:
+			experimental_light_preview_cache.erase(experimental_light_preview_cache.keys()[0])
+		experimental_light_preview_cache[key] = experimental_light_preview
+	experimental_light_render_cycle = key.x
+	experimental_light_frame = m.f
+	board.queue_redraw()
+
+func experimental_light_toggle_original():
+	experimental_light_preview_cache.clear()
+	experimental_light_original = not experimental_light_original
+	experimental_light_editing = false
+	experimental_light_refresh()
+
+func experimental_light_cancel():
+	experimental_light_preview_cache.clear()
+	experimental_light_closed_preview_cycle = -1
+	experimental_light_editor_reset()
+	experimental_light_preview = null
+	experimental_light_frame = -1
+	if is_instance_valid(experimental_light_panel):
+		experimental_light_panel.hide()
+	board.queue_redraw()
+
+func experimental_light_apply(options: Dictionary = {}) -> void:
+	if not experimental_light_visible():
+		return
+	experimental_light_options.merge(options.duplicate(true),true)
+	if experimental_light_options.get("assignments",{}).is_empty():
+		experimental_light_panel.set_status(retouch_text("Asigná un material para volver a aplicar la luz.", "Assign a material to reapply the light."))
+		return
+	var result: String = m.experimental_light_bake(experimental_light_position,experimental_light_options)
+	if result == "":
+		experimental_light_editor_reset()
+		experimental_light_preview = null
+		experimental_light_panel.set_status(retouch_text("Aplicado. Deshacer recupera el estado anterior. Retocar acabado quita luz por píxel.", "Applied. Undo restores the previous state. Retouch finish removes light per pixel."))
+		changed()
+	elif result == "same":
+		experimental_light_panel.set_status(retouch_text("No hay cambios para aplicar.", "There are no changes to apply."))
+	else:
+		experimental_light_panel.set_status(retouch_text("Demasiados píxeles para esta prueba. Probá un solo cuadro.", "Too many pixels for this test. Try a single frame."))
+
+func experimental_light_start_retouch():
+	if not experimental_light_visible() or m.experimental_light_entry(m.f).is_empty():
+		if experimental_light_visible():
+			experimental_light_panel.set_status(retouch_text("Primero aplicá un acabado en este cuadro.", "Apply a finish to this frame first."))
+		return
+	experimental_light_editing = true
+	stop_for_edit()
+	experimental_light_preview = null
+	experimental_light_panel.set_status(retouch_text("Arrastrá sobre el brillo para quitarlo de esos píxeles. No modifica tu dibujo.", "Drag across the highlight to remove it. Your drawing stays unchanged."))
+	board.queue_redraw()
+
+func experimental_light_input(e) -> bool:
+	if not experimental_light_visible():
+		return experimental_light_closed_input(e)
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if not e.pressed:
+			var was_drag := experimental_light_drag
+			experimental_light_drag = false
+			experimental_light_recorded = false
+			return was_drag
+		if experimental_light_hidden() or (not experimental_light_editing and not experimental_sun_hit(e.position,experimental_light_position)):
+			return false
+		board.grab_focus()
+		if workspace != 1 or experimental_light_editing:
+			stop_for_edit()
+		experimental_light_drag = true
+		experimental_light_recorded = false
+		experimental_light_drag_offset = (e.position-offset)/zoom-experimental_light_position
+		if not experimental_light_editing:
+			return true # Merely selecting the sun must not move the light.
+	elif not (e is InputEventMouseMotion and experimental_light_drag):
+		return false
+	elif not (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		experimental_light_drag = false
+		experimental_light_recorded = false
+		return false
+	var point: Vector2 = (e.position-offset)/zoom
+	if experimental_light_editing:
+		if m.experimental_light_erase(m.f,Vector2i(point.floor()),not experimental_light_recorded):
+			experimental_light_recorded = true
+			changed()
+	else:
+		experimental_light_original = false
+		experimental_light_set_position(point-experimental_light_drag_offset)
+	return true
+
+func experimental_light_closed_input(e) -> bool:
+	if workspace == 3 or m.p.is_empty() or tutorial_step >= 0 or experimental_light_hidden():
+		experimental_light_closed_grab = false
+		return false
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if not e.pressed:
+			if not experimental_light_closed_grab:
+				return false
+			experimental_light_closed_grab = false
+			if not experimental_light_closed_moved:
+				open_experimental_light()
+			return true
+		var marker = experimental_light_canvas_sun()
+		if not marker is Vector2 or not experimental_sun_hit(e.position,marker):
+			return false
+		if not experimental_light_preview_active():
+			experimental_light_load_frame()
+		experimental_light_closed_grab = true
+		experimental_light_closed_moved = false
+		experimental_light_closed_grab_start = e.position
+		experimental_light_drag_offset = (e.position-offset)/zoom-marker
+		return true
+	if not e is InputEventMouseMotion or not experimental_light_closed_grab:
+		return false
+	if not (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		experimental_light_closed_grab = false
+		return false
+	if not experimental_light_closed_moved:
+		if e.position.distance_squared_to(experimental_light_closed_grab_start) < 9.0:
+			return true
+		experimental_light_closed_moved = true
+		experimental_light_closed_preview_cycle = int(m.p.number)
+		experimental_light_original = false
+		experimental_light_editing = false
+		board.grab_focus()
+		if workspace != 1:
+			stop_for_edit()
+	experimental_light_set_position((e.position-offset)/zoom-experimental_light_drag_offset)
+	return true
+
+func experimental_sun_hit(on_board: Vector2, where: Vector2) -> bool:
+	var relative: Vector2 = on_board-(offset+where*zoom)
+	return absf(relative.x)<=19.0 and absf(relative.y)<=19.0
+
+func experimental_light_canvas_sun():
+	if workspace == 3 or m.p.is_empty() or experimental_light_hidden():
+		return null
+	if experimental_light_preview_active() and not experimental_light_editing:
+		return experimental_light_position
+	return m.experimental_light_saved_position(m.f)
+
+func draw_experimental_light_sun(sun_position: Vector2):
+	var point: Vector2 = (offset + sun_position * zoom).round()
+	var glyph := [".....o.....","..o..y..o..",".o..yyy..o.","...yyyyy...","..yyyyyyy..","oyyyyywyyyo","..yyyyyyy..","...yyyyy...",".o..yyy..o.","..o..y..o..",".....o....."]
+	var colors := {"o":Color("#d38832"),"y":Color("#ffcb63"),"w":Color("#fff1b2")}
+	for y in glyph.size():
+		var row_pixels: String = glyph[y]
+		for x in row_pixels.length():
+			var c := row_pixels[x]
+			if colors.has(c):
+				board.draw_rect(Rect2(point+Vector2(x*3-16,y*3-16),Vector2(3,3)),colors[c])

@@ -1,37 +1,28 @@
-# Forja
+# Forja · Luz experimental / Experimental Lighting
 
-Editor de pixel art y animación 2D por piezas. Creado por **Sax** con Godot 4.7.2. Código abierto bajo [GPL-3.0](LICENSE).
+> **Experimental: puede contener errores. Probá con copias de tus proyectos.** No reemplaza la [versión estable](https://github.com/desechohDesHumumano25-code/Forja/tree/main).
+>
+> **Experimental: may contain bugs. Use copies of your projects.** This does not replace the [stable build](https://github.com/desechohDesHumumano25-code/Forja/tree/main).
 
-## Descargar
+## Probar en Windows x64
 
-| Edición | Para qué sirve |
-| --- | --- |
-| **Estable · Windows x64** | Para el trabajo diario. Buscá **Forja · Dibujo a pieza** en [Releases](https://github.com/desechohDesHumumano25-code/Forja/releases). |
-| **[Luz experimental](https://github.com/desechohDesHumumano25-code/Forja/tree/experimental/luz-nativa)** | Rama separada para probar materiales y luz en vivo. Puede contener errores: probá con copias de tus proyectos. No reemplaza la estable. |
+1. En [Releases](https://github.com/desechohDesHumumano25-code/Forja/releases), buscá **Forja · Luz experimental** y descargá `Forja_Luz_Experimental_Animacion_En_Vivo_Windows_x64.zip` en **Assets**.
+2. Extraé todo en una carpeta aparte y ejecutá `Forja_Luz_Experimental_Animacion_En_Vivo.exe`. No requiere Godot. **Source code** descarga solo código.
+3. Abrí el muñeco de muestra o una copia de tu proyecto. En **Ver → Iluminación experimental** asigná materiales y ajustá **Fuerza** y **Alcance**.
+4. En **Animación**, pulsá **Reproducir** y arrastrá el sol. El brillo sigue al sol en cada cuadro sin cambiar el archivo. Para conservar el resultado, marcá **Aplicar al ciclo** y pulsá **Aplicar**.
+5. **Ocultar sol y brillo** cambia solo la vista del lienzo. Los exportados incluyen la luz aplicada, no el icono del sol.
 
-### Empezar en Windows
+## Try it on Windows x64
 
-1. En **Assets** de la edición estable, descargá `Forja_Dibujo_Pieza_QA_Windows_x64.zip`.
-2. Extraé todo el ZIP en una carpeta nueva y abrí `Forja_Dibujo_Pieza_QA.exe`. No hace falta instalar Godot. **Source code** descarga solo el código.
-3. En **Ayuda → Tutoriales** podés probar el editor sin tocar tu proyecto.
-
-### Qué incluye la estable
-
-- **Dibujo → Pieza:** al salir de Dibujo, lo que pintaste pasa a ser una pieza independiente del rig.
-- **Cuadros y animación:** editá poses por piezas, organizá ciclos y exportá PNG, hojas de sprites o un paquete para Godot.
-- **Referencia PNG:** cambiá escala y visibilidad en el lienzo; no intercepta clics ni se exporta.
-- **Puente MCP opcional:** si lo necesitás, dejá `ForjaMCP.exe` junto al editor y usá **Ctrl+M** para generar su configuración. Forja funciona sin el puente.
-
-## English
-
-Forja is an open-source 2D pixel-art and rig animation editor by **Sax**, built with Godot 4.7.2.
-
-- **Stable · Windows x64:** open [Releases](https://github.com/desechohDesHumumano25-code/Forja/releases), find **Forja · Dibujo a pieza**, and download `Forja_Dibujo_Pieza_QA_Windows_x64.zip` under **Assets**. Extract it to a new folder and run `Forja_Dibujo_Pieza_QA.exe`. Godot is not required. **Source code** does not include the executable.
-- **[Experimental Lighting](https://github.com/desechohDesHumumano25-code/Forja/tree/experimental/luz-nativa):** a separate branch to try materials and live lighting. It may contain bugs. Use copies of your projects; it does not replace the stable build.
-- Leaving **Drawing** turns your strokes into a separate rig part. The editor also supports pose editing, animation cycles, PNG and sprite-sheet export, and Godot packs. The optional MCP bridge is not required.
+1. In [Releases](https://github.com/desechohDesHumumano25-code/Forja/releases), find **Forja · Luz experimental** and download `Forja_Luz_Experimental_Animacion_En_Vivo_Windows_x64.zip` under **Assets**.
+2. Extract it into a separate folder and run `Forja_Luz_Experimental_Animacion_En_Vivo.exe`. Godot is not required. **Source code** does not include the executable.
+3. Open the demo or a copy of your project. Use **View → Experimental lighting** to assign materials and set **Strength** and **Range**.
+4. In **Animation**, press **Play** and drag the sun for a live preview. To keep the result, select **Apply to cycle**, then **Apply**. **Hide sun and highlights** only changes the canvas view; exports use the applied light and omit the sun icon.
 
 ## Código fuente / Source
 
 Abrí / Open `editor/project.godot` in Godot 4.7.2 and press **F5**.
 
-[Historial / Changelog](CHANGELOG.md) · [Compilación / Build](BUILD.md) · [Licencia / License](LICENSE)
+**La IA no es tu enemiga. / AI is not your enemy.**
+
+[Compilación / Build](BUILD.md) · [Licencia / License](LICENSE)

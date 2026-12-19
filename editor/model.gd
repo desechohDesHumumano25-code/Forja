@@ -147,7 +147,7 @@ func valid_rig(r):
 func install(a):
 	if not a is Dictionary or not a.has_all(["png", "frames", "fps", "loop"]):
 		return false
-	if not a.has("rig"):
+	if not a.has("rig") or not valid_experimental_light(a.get("experimental_light", {})):
 		return false
 	if not a.has_all(["W", "H", "rig", "sizes", "names", "palette", "clips", "clean", "west", "name"]):
 		return false
@@ -348,7 +348,7 @@ func save_json():
 			if not clip.get("frame_retouch", {}).is_empty():
 				has_moves = true
 				break
-	return JSON.stringify(doc, "", true, has_moves)
+	return JSON.stringify(doc, "", true, has_moves or a_has_experimental_light())
 
 
 func activate(i):
@@ -1433,7 +1433,7 @@ func blit(target, src, dst, canvas, exact_1x = false):
 		target.blit_rect_mask(mixed, under, Rect2i(Vector2i.ZERO, region.size), region.position)
 
 
-func render(j, preview = false, filters = true, only_piece = -1):
+func render(j, preview = false, filters = true, only_piece = -1, include_experimental_light = true):
 	var target = Image.create(w(), h(), false, Image.FORMAT_RGBA8)
 	var row = p.frames[j]
 	var canvas = Rect2i(Vector2i.ZERO, target.get_size())
@@ -1491,6 +1491,8 @@ func render(j, preview = false, filters = true, only_piece = -1):
 	if filters and p.clean:
 		clean(target)
 	if only_piece < 0:
+		if include_experimental_light:
+			experimental_light_overlay(target, j)
 		paint_over(target, j)
 	return target
 
@@ -2335,3 +2337,158 @@ func paste_parts(parts):
 
 func duplicate_piece():
 	return paste_parts(copy_parts([k]))
+
+const EXPERIMENTAL_LIGHT = preload("res://experimental_light.gd")
+const EXPERIMENTAL_LIGHT_PX := 262144
+const EXPERIMENTAL_LIGHT_MAX_STORE := 500000
+
+func a_has_experimental_light() -> bool:
+	return not p.get("experimental_light", {}).is_empty()
+
+func valid_experimental_light(store) -> bool:
+	if not store is Dictionary or store.size() > 6000:
+		return false
+	var count := 0
+	for key in store:
+		var entry = store[key]
+		if not key is String or not entry is Dictionary or not entry.get("guard","") is String or not entry.get("pixels",{}) is Dictionary:
+			return false
+		if entry.has("sun"):
+			var sun = entry.sun
+			if not sun is Array or sun.size() != 2 or not sun.all(good):
+				return false
+		if entry.has("recipe"):
+			var recipe = entry.recipe
+			if not recipe is Dictionary or not recipe.get("assignments",{}) is Dictionary or recipe.get("assignments",{}).size()>64 or not good(recipe.get("strength",0)) or not good(recipe.get("range",0)):
+				return false
+			for piece in recipe.get("assignments",{}):
+				var material = recipe.assignments[piece]
+				if not str(piece).is_valid_int() or int(piece)<0 or int(piece)>=64 or not material in EXPERIMENTAL_LIGHT.MATERIALS:
+					return false
+		count += entry.get("pixels", {}).size()
+		if count > EXPERIMENTAL_LIGHT_MAX_STORE:
+			return false
+		for idx in entry.get("pixels", {}):
+			var color = entry.pixels[idx]
+			if not idx is String or not idx.is_valid_int() or int(idx)<0 or int(idx)>=EXPERIMENTAL_LIGHT_PX or not color is String or color.length()!=8 or not color.is_valid_html_color():
+				return false
+	return true
+
+func experimental_light_key(j: int) -> String:
+	return "%d:%d" % [int(p.number),j]
+
+func experimental_light_guard(j: int) -> String:
+	return _frame_retouch_guard(j) + str(p.get("clean",false)) + str(p.get("seams",false))
+
+func experimental_light_entry(j: int) -> Dictionary:
+	var entry: Dictionary = p.get("experimental_light",{}).get(experimental_light_key(j),{})
+	return entry if not entry.is_empty() and entry.get("guard") == experimental_light_guard(j) else {}
+
+func experimental_light_overlay(target: Image, j: int):
+	var entry := experimental_light_entry(j)
+	if entry.is_empty():
+		return
+	for idx in entry.pixels:
+		var i := int(idx)
+		if i >= 0 and i < w()*h():
+			target.set_pixel(i%w(),i/w(),Color.html(entry.pixels[idx]))
+
+func experimental_light_preview_frame(j: int, pos: Vector2, options: Dictionary) -> Image:
+	var base: Image = render(j,false,true,-1,false)
+	var assignments: Dictionary = options.get("assignments", {})
+	if assignments.is_empty() or not EXPERIMENTAL_LIGHT.supports(base):
+		return base
+	var canvas := Rect2i(Vector2i.ZERO,base.get_size())
+	var plain := Image.create(w(),h(),false,Image.FORMAT_RGBA8)
+	var lit := Image.create(w(),h(),false,Image.FORMAT_RGBA8)
+	var strength := clampf(float(options.get("strength",1.0)),0.0,2.0)
+	var reach := clampi(int(options.get("range",5)),1,11)
+	for id in layers(p.frames[j]):
+		var piece_image: Image = render(j,false,false,id,false)
+		blit(plain,piece_image,Vector2i.ZERO,canvas,true)
+		var material := str(assignments.get(id,assignments.get(str(id),"neutral")))
+		var effect: Image = piece_image if material == "neutral" else EXPERIMENTAL_LIGHT.shade(piece_image,pos,material,strength,reach)
+		blit(lit,effect,Vector2i.ZERO,canvas,true)
+	var before := plain.get_data()
+	var after := lit.get_data()
+	var target := base.get_data()
+	var paint_data: Dictionary = p.paint.get(str(j),{})
+	for i in w()*h():
+		var k: int = int(i)*4
+		if before[k]==after[k] and before[k+1]==after[k+1] and before[k+2]==after[k+2] and before[k+3]==after[k+3]:
+			continue
+		if paint_data.has("%d,%d" % [i%w(),i/w()]):
+			continue
+		for c in 4:
+			target[k+c] = after[k+c]
+	return Image.create_from_data(w(),h(),false,Image.FORMAT_RGBA8,target)
+
+func experimental_light_bake(position: Vector2, options: Dictionary) -> String:
+	if w()*h() > EXPERIMENTAL_LIGHT_PX:
+		return "size"
+	var whole := bool(options.get("whole_cycle",false))
+	if whole and n()*w()*h()*maxi(images.size(),1) > 32000000:
+		return "cycle_limit"
+	var store: Dictionary = p.get("experimental_light",{}).duplicate(true)
+	var assignments := {}
+	var chosen: Dictionary = options.get("assignments",{})
+	for key in chosen:
+		var material := str(chosen[key])
+		if str(key).is_valid_int() and int(key)>=0 and int(key)<images.size() and material in EXPERIMENTAL_LIGHT.MATERIALS:
+			assignments[str(int(key))] = material
+	var recipe := {"assignments":assignments,"strength":clampf(float(options.get("strength",1.0)),0.0,2.0),"range":clampi(int(options.get("range",5)),1,11)}
+	for j in (range(n()) if whole else [f]):
+		var base: Image = render(j,false,true,-1,false)
+		var baked := experimental_light_preview_frame(j,position,options)
+		var a := base.get_data()
+		var b := baked.get_data()
+		var diff := {}
+		for i in w()*h():
+			var k: int = int(i)*4
+			if a[k]!=b[k] or a[k+1]!=b[k+1] or a[k+2]!=b[k+2] or a[k+3]!=b[k+3]:
+				diff[str(i)] = "%02x%02x%02x%02x" % [b[k],b[k+1],b[k+2],b[k+3]]
+		var key := experimental_light_key(j)
+		if diff.is_empty():
+			store.erase(key)
+		else:
+			store[key] = {"guard":experimental_light_guard(j),"pixels":diff,"sun":[position.x,position.y],"recipe":recipe}
+	if not valid_experimental_light(store):
+		return "store_limit"
+	if store == p.get("experimental_light",{}):
+		return "same"
+	record()
+	if store.is_empty():
+		p.erase("experimental_light")
+	else:
+		p.experimental_light = store
+	return ""
+
+func experimental_light_erase(j: int, point: Vector2i, snapshot := true) -> bool:
+	if not Rect2i(0,0,w(),h()).has_point(point):
+		return false
+	var entry := experimental_light_entry(j)
+	var idx := str(point.y*w()+point.x)
+	if entry.is_empty() or not entry.pixels.has(idx):
+		return false
+	if snapshot:
+		record()
+	entry.pixels.erase(idx)
+	if entry.pixels.is_empty():
+		p.experimental_light.erase(experimental_light_key(j))
+		if p.experimental_light.is_empty():
+			p.erase("experimental_light")
+	return true
+
+
+func experimental_light_saved_position(j: int):
+	var entry := experimental_light_entry(j)
+	var sun = entry.get("sun",[])
+	if sun is Array and sun.size() == 2 and sun.all(good):
+		return Vector2(float(sun[0]),float(sun[1]))
+	return null
+
+
+func experimental_light_saved_options(j: int) -> Dictionary:
+	var entry := experimental_light_entry(j)
+	var recipe: Dictionary = entry.get("recipe",{})
+	return recipe.duplicate(true)

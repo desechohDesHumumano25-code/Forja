@@ -1,14 +1,14 @@
 config_version=5
 [application]
-config/name="Forja · Dibujo Pieza QA"
+config/name="Forja · Luz Experimental"
 config/icon="res://forja.png"
-config/version="0.9.8-beta.6-dibujo-pieza-qa"
+config/version="0.9.8-beta.6-luz-experimental.9"
 boot_splash/image="res://forja.png"
 boot_splash/fullsize=false
 boot_splash/bg_color=Color(0.06,0.06,0.07,1)
 run/main_scene="res://main.tscn"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="ForjaDibujoPiezaQA"
+config/custom_user_dir_name="ForjaLuzExperimentalQA"
 [display]
 window/size/viewport_width=1320
 window/size/viewport_height=850
