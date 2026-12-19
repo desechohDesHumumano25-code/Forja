@@ -278,6 +278,7 @@ func select_mode(i):
 
 
 func sync_transform_toolbar() -> void:
+	sync_reference_toolbar()
 	var en: bool = languages.selected.get_slice("_", 0) == "en"
 	var captions := ["Move", "Rotate", "Axis", "IK", "View", "Depth order"] if en else ["Mover", "Rotar", "Eje", "IK", "Vista", "Orden por profundidad"]
 	var defaults := ["M", "R", "E", "I", "V", "P"]
@@ -392,6 +393,8 @@ func file_entries():
 
 
 func open_recent(path):
+	if not drawing_can_switch_document():
+		return
 	if lesson_guard():
 		return
 	if not FileAccess.file_exists(path):
@@ -555,10 +558,56 @@ func view_entries():
 # The reference is editor-view state only, never project or render-model data.
 var reference_texture: ImageTexture
 var reference_opacity := 0.45
+var reference_scale := 1.0
 var reference_position := Vector2i.ZERO
 var reference_visible := false
 var reference_name := ""
 var reference_dialog: AcceptDialog
+var reference_buttons: HBoxContainer
+var reference_photo: Button
+var reference_eye: Button
+
+
+func build_reference_toolbar(parent: Control) -> void:
+	reference_buttons = HBoxContainer.new()
+	parent.add_child(reference_buttons)
+	for key in ["photo", "eye"]:
+		var item := Button.new()
+		item.theme_type_variation = "Tool"
+		item.icon = icons[key]
+		item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		item.add_theme_constant_override("icon_max_width", 16)
+		item.custom_minimum_size = Vector2(30, 28)
+		reference_buttons.add_child(item)
+		if key == "photo":
+			reference_photo = item
+			item.pressed.connect(open_reference_controls)
+		else:
+			reference_eye = item
+			item.toggle_mode = true
+			item.toggled.connect(set_reference_visibility)
+	sync_reference_toolbar()
+
+
+func sync_reference_toolbar() -> void:
+	if not is_instance_valid(reference_buttons):
+		return
+	reference_buttons.visible = workspace != 3
+	reference_photo.tooltip_text = retouch_text("Imagen de referencia…", "Reference image…")
+	reference_photo.accessibility_name = reference_photo.tooltip_text
+	reference_eye.disabled = reference_texture == null
+	reference_eye.set_pressed_no_signal(reference_visible)
+	reference_eye.icon = icons["eye"] if reference_visible or not reference_texture else icons["off"]
+	reference_eye.add_theme_color_override("icon_disabled_color", Color(0.58, 0.58, 0.58, 0.75))
+	reference_eye.tooltip_text = retouch_text("No hay referencia cargada", "No reference loaded") if not reference_texture else retouch_text("Ocultar referencia", "Hide reference") if reference_visible else retouch_text("Mostrar referencia", "Show reference")
+	reference_eye.accessibility_name = reference_eye.tooltip_text
+
+
+func set_reference_visibility(enabled: bool) -> void:
+	reference_visible = enabled and reference_texture != null
+	sync_reference_toolbar()
+	board.queue_redraw()
+
 
 
 func load_canvas_reference(path: String) -> bool:
@@ -568,17 +617,17 @@ func load_canvas_reference(path: String) -> bool:
 		return false
 	reference_texture = ImageTexture.create_from_image(image)
 	reference_name = path.get_file()
+	reference_scale = 1.0
 	reference_position = ((Vector2(m.w(), m.h()) - Vector2(image.get_size())) / 2).floor()
-	reference_visible = true
-	board.queue_redraw()
+	set_reference_visibility(true)
 	return true
 
 
 func clear_canvas_reference():
 	reference_texture = null
 	reference_name = ""
-	reference_visible = false
-	board.queue_redraw()
+	reference_scale = 1.0
+	set_reference_visibility(false)
 
 
 func choose_canvas_reference():
@@ -625,10 +674,7 @@ func open_reference_controls():
 	visibility.button_pressed = reference_visible
 	visibility.disabled = reference_texture == null
 	host.add_child(visibility)
-	visibility.toggled.connect(func(on):
-		reference_visible = on
-		board.queue_redraw()
-	)
+	visibility.toggled.connect(set_reference_visibility)
 	var alpha_row = row(host)
 	txt(alpha_row, retouch_text("Opacidad", "Opacity"))
 	var slider := HSlider.new()
@@ -642,6 +688,24 @@ func open_reference_controls():
 	slider.value_changed.connect(func(v):
 		reference_opacity = v / 100.0
 		value_label.text = "%d%%" % int(v)
+		board.queue_redraw()
+	)
+	var scale_row = row(host)
+	txt(scale_row, retouch_text("Escala", "Scale"))
+	var scale_slider := HSlider.new()
+	scale_slider.name = "ReferenceScale"
+	scale_slider.min_value = 10
+	scale_slider.max_value = 400
+	scale_slider.step = 1
+	scale_slider.value = reference_scale * 100.0
+	scale_slider.editable = reference_texture != null
+	scale_slider.tooltip_text = retouch_text("Escala de la referencia, sin cambiar el lienzo", "Reference scale, without changing the canvas")
+	scale_slider.accessibility_name = scale_slider.tooltip_text
+	put(scale_row, scale_slider, true)
+	var scale_label = txt(scale_row, "%d%%" % int(scale_slider.value))
+	scale_slider.value_changed.connect(func(v):
+		reference_scale = v / 100.0
+		scale_label.text = "%d%%" % int(v)
 		board.queue_redraw()
 	)
 	var location = row(host)
@@ -660,17 +724,18 @@ func open_reference_controls():
 	txt(host, retouch_text("Solo se ve en el editor. No sale al exportar.", "Editor view only. Not included in exports."))
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(410, 245))
+	dialog.popup_centered(Vector2i(410, 280))
 
 
 func draw_canvas_reference(area: Rect2):
 	if workspace == 3 or not reference_visible or not reference_texture or reference_opacity <= 0.0:
 		return
-	var full := Rect2(offset + Vector2(reference_position) * zoom, reference_texture.get_size() * zoom)
+	var factor: float = zoom * reference_scale
+	var full := Rect2(offset + Vector2(reference_position) * zoom, reference_texture.get_size() * factor)
 	var clipped := full.intersection(area)
 	if not clipped.has_area():
 		return
-	var source := Rect2((clipped.position - full.position) / zoom, clipped.size / zoom)
+	var source := Rect2((clipped.position - full.position) / factor, clipped.size / factor)
 	board.draw_texture_rect_region(reference_texture, clipped, source, Color(1, 1, 1, reference_opacity))
 
 
@@ -1221,6 +1286,10 @@ func change_workspace(id, choose_tool = true, remember = true):
 		for i in workspace_tabs.size():
 			workspace_tabs[i].set_pressed_no_signal(i == workspace)
 		return
+	if workspace == 2 and id != 2 and not finish_drawing_piece():
+		for i in workspace_tabs.size():
+			workspace_tabs[i].set_pressed_no_signal(i == workspace)
+		return
 	cancel_frame_retouch()
 	set_center_tool("")
 	if remember:
@@ -1233,6 +1302,7 @@ func change_workspace(id, choose_tool = true, remember = true):
 	drag.clear()
 	parts_canvas.choose(parts_canvas.tool)
 	workspace = id
+	sync_reference_toolbar()
 	set_assembly(id == 0)
 	for i in workspace_tabs.size():
 		workspace_tabs[i].set_pressed_no_signal(id == i)
@@ -1758,6 +1828,8 @@ func on_tree_select():
 		return
 	var i = node.get_metadata(0)
 	select_bone(i)
+	if i == -1:
+		center_root_view()
 	show_track(i)
 
 
@@ -2224,6 +2296,8 @@ func _ready():
 		item.theme_type_variation = "Tool"
 		tools_group.append(item)
 		item.set_meta("mode", i)
+	build_reference_toolbar(tools)
+	tools.move_child(reference_buttons, tool_row.get_index() + 1)
 	sync_transform_toolbar()
 	resized.connect(compact_tools)
 	compact_tools()
@@ -2795,6 +2869,18 @@ func fit():
 	board.queue_redraw()
 
 
+func center_root_view():
+	if m.p.is_empty() or not is_instance_valid(board) or board.size == Vector2.ZERO:
+		return
+	var image: Image = m.render(m.f, true, false)
+	var used := image.get_used_rect()
+	var center := Vector2(m.w(), m.h()) * 0.5
+	if used.has_area():
+		center = Vector2(used.position) + Vector2(used.size) * 0.5
+	offset = (board.size * 0.5 - center * zoom).round()
+	board.queue_redraw()
+
+
 func magnify(scale_factor, anchor = null):
 	if anchor == null:
 		anchor = board.size / 2
@@ -2906,6 +2992,8 @@ func draw_board():
 			board.draw_texture_rect(center_drag.move_patch,region,false)
 		else:
 			board.draw_texture_rect(part_preview if assembly and part_preview else board_texture, area, false)
+	if workspace == 2 and drawing_draft_texture != null and drawing_draft_model == m and (not center_drag.has("move_base") or center_drag.end == center_drag.start):
+		board.draw_texture_rect(drawing_draft_texture, area, false)
 	draw_canvas_reference(area)
 	if grid_visible():
 		draw_pixel_grid(area)
@@ -3367,6 +3455,7 @@ func make_icons():
 		"export": '<path d="M9 12V2M4 7L9 2L14 7M2 11V16H16V11"/>',
 		"review": '<circle cx="7" cy="7" r="5"/><path d="M11 11L16 16"/>',
 		"cycle": '<path d="M15 7A6 6 0 1 0 14 13M15 2V7H10"/>',
+		"photo": '<rect x="2" y="3" width="14" height="12" rx="1.5"/><circle cx="6" cy="7" r="1"/><path d="m3 13 4-4 3 2 2-3 3 4"/>',
 		"eye": '<path d="M1 9Q9 -2 17 9Q9 20 1 9Z"/><circle cx="9" cy="9" r="2.4"/>',
 		"branches": '<path d="M9 2V8M3 13V8H15V13"/><circle cx="3" cy="15" r="1.5"/><circle cx="15" cy="15" r="1.5"/>',
 		"link": '<path d="M7 6L10 3A3.5 3.5 0 0 1 15 8L12 11M6 7L3 10A3.5 3.5 0 0 0 8 15L11 12M6 12L12 6"/>',
@@ -3544,6 +3633,8 @@ func project_info():
 
 
 func reload_project():
+	if not drawing_can_switch_document():
+		return
 	if lesson_guard():
 		return
 	if current_path == "":
@@ -3857,6 +3948,16 @@ func dab(pos):
 
 
 func clear_paint():
+	if workspace == 2 and drawing_draft_model == m and drawing_draft != null:
+		var edits := {}
+		var area := drawing_draft.get_used_rect()
+		for y in range(area.position.y,area.end.y):
+			for x in range(area.position.x,area.end.x):
+				var point := Vector2i(x,y)
+				if drawing_draft.get_pixelv(point).a > 0.0:
+					edits[point] = Color.TRANSPARENT
+		apply_drawing_ink(edits)
+		return
 	if not m.p.paint.has(str(m.f)):
 		return
 	m.record()
@@ -4449,7 +4550,7 @@ func center_update_end(point: Vector2i):
 				center_drag.limit = true
 		else:
 			vertices.append(point)
-	elif kind == "pen":
+	elif kind in ["pen","erase"]:
 		for cell in FrameCenterOps.line_cells(previous,point,bounds):
 			if center_drag.cells.size() >= FrameCenterOps.MAX_CHANGES and not center_drag.cells.has(cell):
 				center_drag.limit = true
@@ -4491,11 +4592,11 @@ func center_finish():
 	var edits := {}
 	var exported: Image = gesture.get("move_source")
 	if exported == null:
-		exported = m.render(m.f)
+		exported = drawing_ink_image()
 	if gesture.kind == "line" or (gesture.kind == "pen" and gesture.straight):
 		for p in path:
 			edits[p] = gesture.ink
-	elif gesture.kind == "pen":
+	elif gesture.kind in ["pen","erase"]:
 		var bounds := Rect2i(0,0,m.w(),m.h())
 		var width: int = gesture.width
 		for p in gesture.cells:
@@ -4514,8 +4615,8 @@ func center_finish():
 		if not Rect2i(0,0,m.w(),m.h()).encloses(Rect2i(center_selection.position+shift,center_selection.size)):
 			note.text = tr("La selección está vacía, el destino está ocupado o sale del lienzo.")
 			return
-		edits = FrameCenterOps.shifted_ink(exported,gesture.get("move_ink",{}),shift,m.p.paint.get(str(m.f),{}))
-	var problem := FrameCenterOps.apply(m,edits,exported,FrameCenterOps.MAX_SELECTION)
+		edits = FrameCenterOps.shifted_ink(exported,gesture.get("move_ink",{}),shift)
+	var problem := apply_drawing_ink(edits)
 	if gesture.kind == "pen" and (problem.is_empty() or problem == "empty"):
 		center_pen_anchor = gesture.end
 	if problem.is_empty():
@@ -4527,33 +4628,25 @@ func center_finish():
 				next[p+shift] = true
 			center_selection_pixels = next
 			center_selection_target()
-		changed()
-	elif problem == "protected":
-		note.text = tr("No se modifica un agarre ni un píxel ya retocado.")
+		board.queue_redraw()
 	elif gesture.kind == "move" and gesture.start != gesture.end:
 		note.text = tr("La selección está vacía, el destino está ocupado o sale del lienzo.")
 
 
 func center_prepare_move() -> void:
-	var source: Image = m.render(m.f)
+	var source := drawing_ink_image()
 	center_drag.move_source = source
-	# Match export semantics, but skip duplicate renders for the usual visible view.
-	if not m.hidden.is_empty() or (not checks.effects.button_pressed and (m.p.clean or m.p.seams)):
-		var shown: Image = m.render(m.f,true,checks.effects.button_pressed)
-		if shown.get_data() != source.get_data():
-			center_drag.move_blocked = true
-			return
 	var ink := FrameCenterOps.selected_ink(source,center_selection,center_selection_pixels)
 	center_drag.move_ink = ink
 	if ink.is_empty():
 		return
-	var base := source.duplicate() as Image
+	var base: Image = m.render(m.f,true,checks.effects.button_pressed)
+	var rest := source.duplicate() as Image
 	var lifted := Image.create(center_selection.size.x,center_selection.size.y,false,Image.FORMAT_RGBA8)
 	for cell in ink:
-		base.set_pixelv(cell,Color(0,0,0,0))
+		rest.set_pixelv(cell,Color.TRANSPARENT)
 		lifted.set_pixelv(cell-center_selection.position,ink[cell])
-	# Reuse these two textures on every motion. No render, clone, per-pixel blit
-	# or GPU upload in the mouse move path.
+	base.blend_rect(rest,Rect2i(Vector2i.ZERO,rest.get_size()),Vector2i.ZERO)
 	center_drag.move_base = ImageTexture.create_from_image(base)
 	center_drag.move_patch = ImageTexture.create_from_image(lifted)
 
@@ -4565,7 +4658,7 @@ func center_selection_contains(point: Vector2i) -> bool:
 func center_delete_selection():
 	if not center_same_context() or not center_selection.has_area():
 		return
-	var image: Image = m.render(m.f)
+	var image := drawing_ink_image()
 	var bounds := Rect2i(Vector2i.ZERO,image.get_size())
 	var edits := {}
 	if not center_selection_pixels.is_empty():
@@ -4582,20 +4675,16 @@ func center_delete_selection():
 				var point := Vector2i(x,y)
 				if image.get_pixelv(point).a > 0:
 					edits[point] = Color(0,0,0,0)
-	var problem := FrameCenterOps.apply(m,edits,image,262144)
-	if problem.is_empty():
+	if apply_drawing_ink(edits).is_empty():
 		center_discard(true)
-		changed()
-	elif problem == "protected":
-		note.text = tr("No se modifica un agarre ni un píxel ya retocado.")
 
 
 func center_input(e) -> bool:
 	if workspace != 2 or m.p.is_empty():
 		return false
 	var kind := center_tool
-	if kind.is_empty() and mode.selected == 6 and not sampling and not retouch_active:
-		kind = "pen"
+	if kind.is_empty() and mode.selected in [6,7] and not sampling and not retouch_active:
+		kind = "pen" if mode.selected == 6 else "erase"
 	if kind.is_empty():
 		return false
 	var bounds := Rect2i(0,0,m.w(),m.h())
@@ -4605,6 +4694,8 @@ func center_input(e) -> bool:
 			if bounds.has_point(sample):
 				var pixels: Image = m.render(m.f,true,checks.effects.button_pressed)
 				var ink := pixels.get_pixelv(sample)
+				if drawing_draft_model == m and drawing_draft != null and Rect2i(Vector2i.ZERO,drawing_draft.get_size()).has_point(sample):
+					ink = ink.blend(drawing_draft.get_pixelv(sample))
 				if ink.a > 0.0:
 					brush.color = ink
 					note.text = retouch_text("Color tomado","Color sampled") + " · #" + ink.to_html(true)
@@ -4635,7 +4726,7 @@ func center_input(e) -> bool:
 			center_frame = m.f
 			var shift_click: bool = kind == "pen" and e.shift_pressed and bounds.has_point(center_pen_anchor)
 			var start := center_pen_anchor if shift_click else point
-			center_drag = {"start":start,"end":point,"down":point,"mouse":e.position,"offset":offset,"ink":brush.color,
+			center_drag = {"start":start,"end":point,"down":point,"mouse":e.position,"offset":offset,"ink":Color.TRANSPARENT if kind == "erase" else brush.color,
 				"kind":kind,"width":int(frame_size.value),"tip":brush_tip,"cells":{point:true},
 				"straight":kind=="pen" and e.shift_pressed,"shift_click":shift_click,
 				"zoom":zoom,"zoom_moved":false,"zoom_out":e.shift_pressed}
@@ -4849,6 +4940,18 @@ func draw_center_tools():
 
 
 func canvas_input(e):
+	# In Retoque, secondary click samples the composite, not the reference
+	# overlay. Never let this gesture change the active tool or pan the view.
+	if workspace == 0 and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+		if e.pressed and not m.p.is_empty() and drag.is_empty():
+			var point := center_point(e.position)
+			if Rect2i(0, 0, m.w(), m.h()).has_point(point):
+				var image: Image = m.render(m.f, true, checks.effects.button_pressed)
+				var color := image.get_pixelv(point)
+				if color.a > 0.0:
+					parts_canvas.sampled.emit(color)
+					note.text = retouch_text("Color tomado", "Color sampled") + " · #" + color.to_html(true)
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		canvas_delete_target = -1
 	if center_input(e):
@@ -5276,6 +5379,18 @@ func _input(e):
 		else:
 			note.text = "El RIG admite hasta 64 piezas"
 		return
+	if focus == bones and e.keycode == KEY_DELETE and not e.get_modifiers_mask() and not e.echo:
+		var selected: TreeItem = bones.get_selected()
+		if selected:
+			var id := int(selected.get_metadata(0))
+			if id >= 0 and id < m.images.size() and not warn_pending_piece_switch(id):
+				choose_piece(id)
+				if not parts_canvas.draft:
+					remove_piece()
+				else:
+					note.text = retouch_text("Confirmá o cancelá el retoque pendiente antes de quitar la pieza.", "Apply or cancel the pending retouch before removing the part.")
+		get_viewport().set_input_as_handled()
+		return
 	if focus == bones and e.keycode in [KEY_SPACE, KEY_J, KEY_L, KEY_COMMA, KEY_PERIOD, KEY_Q, KEY_E, KEY_K, KEY_DELETE, KEY_G, KEY_M, KEY_W, KEY_P, KEY_R, KEY_N, KEY_U, KEY_I, KEY_V, KEY_D, KEY_F]:
 		bones.release_focus()
 	var id = ""
@@ -5576,6 +5691,8 @@ func toggle():
 
 func undo(back):
 	center_discard(true)
+	if workspace == 2 and drawing_draft_model == m and undo_drawing_ink(back):
+		return
 	parts_canvas.finish_stroke()
 	finish_dab()
 	if (m.history if back else m.future).is_empty():
@@ -5584,8 +5701,10 @@ func undo(back):
 	var saved_offset = offset
 	var saved_part_zoom = parts_canvas.factor
 	var saved_part_origin = parts_canvas.origin
+	if not m.undo(back):
+		note.text = retouch_text("No se pudo leer este paso del historial.", "This history step could not be read.")
+		return
 	reset_selection()
-	m.undo(back)
 	changed(true)
 	zoom = saved_zoom
 	offset = saved_offset
@@ -5818,6 +5937,8 @@ func confirm(s, callback):
 
 
 func reset_demo():
+	if not drawing_can_switch_document():
+		return
 	if lesson_guard():
 		return
 	reset_selection()
@@ -5828,6 +5949,8 @@ func reset_demo():
 
 
 func blank():
+	if not drawing_can_switch_document():
+		return
 	if lesson_guard():
 		return
 	reset_selection()
@@ -5875,6 +5998,8 @@ func blank():
 
 
 func choose(kind):
+	if kind == "open" and not drawing_can_switch_document():
+		return
 	center_discard()
 	if root_mode and kind == "replace":
 		return
@@ -5929,6 +6054,10 @@ func write_text(path, text):
 
 
 func file_action(path, kind):
+	if kind == "open" and not drawing_can_switch_document():
+		return
+	if kind in ["save","export","png"] and not finish_drawing_piece():
+		return
 	var success = false
 	match kind:
 		"sheet":
@@ -6292,10 +6421,11 @@ func paint_tools(host, canvas):
 			if c.a > 0:
 				picker.color = c
 				canvas.ink = c
-				pen.button_pressed = true
-				canvas.erase = false
 				if canvas == parts_canvas:
 					remember_retouch_color(c)
+				else:
+					pen.button_pressed = true
+					canvas.erase = false
 	)
 	var fit_piece = btn(bar, "Ajustar", canvas.fit)
 	fit_piece.icon = icons.review
@@ -6422,9 +6552,28 @@ func build_parts(mid):
 	parts_canvas.report_pixels = false
 	parts_canvas.detached_key.connect(floating_input)
 	parts_canvas.stroke_started.connect(begin_piece)
+	parts_canvas.painted.connect(queue_live_retouch)
 	parts_canvas.stroke_ended.connect(commit_piece)
 	var hint = txt(box, "El retoque de la pieza se aplica a todos los ciclos.", mint, 13)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+var live_retouch_queued := false
+
+
+func queue_live_retouch():
+	if live_retouch_queued:
+		return
+	live_retouch_queued = true
+	redraw_live_retouch.call_deferred()
+
+
+func redraw_live_retouch():
+	live_retouch_queued = false
+	if painted_model == m and painted_index == m.k and assembly and not root_mode:
+		m.invalidate_art()
+		board_texture = ImageTexture.create_from_image(m.render(m.f, true, checks.effects.button_pressed))
+		board.queue_redraw()
 
 
 func commit_piece():
@@ -6544,6 +6693,8 @@ func build_review():
 
 
 func begin_review(action):
+	if action == "export" and not finish_drawing_piece():
+		return
 	dock_parts()
 	if review_model != null:
 		return
@@ -7227,7 +7378,7 @@ func rig_drag(pos):
 	var label = Label.new()
 	label.text = "  " + m.p.names[rig_source] + "  "
 	bones.set_drag_preview(label)
-	bones.drop_mode_flags = Tree.DROP_MODE_ON_ITEM
+	bones.drop_mode_flags = Tree.DROP_MODE_ON_ITEM | Tree.DROP_MODE_INBETWEEN
 	return {"forja_bone": rig_source}
 
 
@@ -7259,6 +7410,26 @@ func rig_label_end(item) -> float:
 	return (depth + 1) * bones.get_theme_constant("item_margin") + label_width + 12
 
 
+func rig_insert_target(pos):
+	var item = bones.get_item_at_position(pos)
+	if not item or bones.get_button_id_at_position(pos) != -1:
+		return {}
+	var id: int = item.get_metadata(0)
+	if id < 0 or id == rig_source:
+		return {}
+	var section := bones.get_drop_section_at_position(pos)
+	if section not in [-1, 1]:
+		return {}
+	return {"near": id, "after": section == 1, "parent": int(m.p.rig[id][0])}
+
+
+func rig_insert_order(source: int, near: int, after: bool):
+	var order = m.tree_order()
+	order.erase(source)
+	order.insert(order.find(near) + int(after), source)
+	return order
+
+
 func rig_can_drop(pos, data):
 	if (
 		not data is Dictionary
@@ -7267,14 +7438,19 @@ func rig_can_drop(pos, data):
 		or rig_source >= m.images.size()
 	):
 		return false
-	var parent = rig_target(pos)
+	var insert = rig_insert_target(pos)
+	var parent = rig_target(pos) if insert.is_empty() else insert.parent
 	if parent < -1:
 		note.text = before_drag_note
 		return false
-	note.text = m.p.names[rig_source] + " → " + (root_label() if parent == -1 else m.p.names[parent])
-	bones.drop_mode_flags = Tree.DROP_MODE_DISABLED if parent == -1 else Tree.DROP_MODE_ON_ITEM
-	if parent == m.p.rig[rig_source][0]:
-		return false
+	if insert.is_empty():
+		note.text = m.p.names[rig_source] + " → " + (root_label() if parent == -1 else m.p.names[parent])
+		if parent == m.p.rig[rig_source][0]:
+			return false
+	else:
+		note.text = "%s · %s %s" % [m.p.names[rig_source], "Después de" if insert.after else "Antes de", m.p.names[insert.near]]
+		if parent == int(m.p.rig[rig_source][0]) and rig_insert_order(rig_source, insert.near, insert.after) == m.tree_order():
+			return false
 	var test = m.p.rig.duplicate(true)
 	test[rig_source][0] = parent
 	if not m.valid_rig(test):
@@ -7286,11 +7462,21 @@ func rig_can_drop(pos, data):
 func rig_drop(pos, data):
 	if not rig_can_drop(pos, data):
 		return
-	var parent = rig_target(pos)
+	var insert = rig_insert_target(pos)
+	var parent = rig_target(pos) if insert.is_empty() else insert.parent
 	select_bone(rig_source)
-	reparent_part(parent + 1)
-	if parent == -1:
-		note.text = m.p.names[m.k] + root_ui_text(" · Sin padre (Root)")
+	if insert.is_empty():
+		reparent_part(parent + 1)
+		if parent == -1:
+			note.text = m.p.names[m.k] + root_ui_text(" · Sin padre (Root)")
+	else:
+		if parent == int(m.p.rig[rig_source][0]):
+			m.record()
+		elif not m.reparent_bone(parent):
+			return
+		m.p.tree_order = rig_insert_order(rig_source, insert.near, insert.after)
+		changed(true)
+		bones.scroll_to_item(tree_items[m.k])
 	rig_source = -1
 	bones.drop_mode_flags = Tree.DROP_MODE_DISABLED
 
@@ -7681,7 +7867,7 @@ func show_decontam():
 
 
 func center_fill(point: Vector2i):
-	var image: Image = m.render(m.f)
+	var image := drawing_ink_image()
 	var target := image.get_pixelv(point).to_rgba32()
 	var ink: Color = brush.color
 	if target == ink.to_rgba32():
@@ -7698,8 +7884,103 @@ func center_fill(point: Vector2i):
 			note.text = retouch_text("Relleno demasiado grande", "Fill area is too large")
 			return
 		pending.append_array([p + Vector2i.LEFT, p + Vector2i.RIGHT, p + Vector2i.UP, p + Vector2i.DOWN])
-	var problem: String = FrameCenterOps.apply(m, edits, image, 262144)
-	if problem.is_empty():
-		changed()
-	elif problem != "empty":
-		note.text = retouch_text("No se pudo rellenar: ", "Could not fill: ") + problem
+	apply_drawing_ink(edits)
+
+
+# Temporary new-part ink. It never goes into the current frame's p.paint.
+var drawing_draft_model
+var drawing_draft: Image
+var drawing_draft_texture: ImageTexture
+var drawing_draft_undo: Array[Dictionary] = []
+var drawing_draft_redo: Array[Dictionary] = []
+
+func drawing_ink_image() -> Image:
+	if drawing_draft_model == m and drawing_draft != null and drawing_draft.get_size() == Vector2i(m.w(),m.h()):
+		return drawing_draft
+	return Image.create(m.w(),m.h(),false,Image.FORMAT_RGBA8)
+
+func reset_drawing_ink():
+	drawing_draft_model = null
+	drawing_draft = null
+	drawing_draft_texture = null
+	drawing_draft_undo.clear()
+	drawing_draft_redo.clear()
+	board.queue_redraw()
+
+func redraw_drawing_ink():
+	if drawing_draft_texture == null:
+		drawing_draft_texture = ImageTexture.create_from_image(drawing_draft)
+	else:
+		drawing_draft_texture.update(drawing_draft)
+	board.queue_redraw()
+
+func apply_drawing_ink(edits: Dictionary) -> String:
+	if edits.is_empty() or edits.size() > FrameCenterOps.MAX_SELECTION:
+		return "empty"
+	var layer := drawing_ink_image()
+	var bounds := Rect2i(Vector2i.ZERO,layer.get_size())
+	var before := {}
+	for point in edits:
+		var ink: Color = edits[point]
+		if not bounds.has_point(point):
+			continue
+		var old := layer.get_pixelv(point)
+		if old.to_rgba32() != ink.to_rgba32():
+			before[point] = old
+			layer.set_pixelv(point,ink)
+	if before.is_empty():
+		return "empty"
+	if drawing_draft_model != m or layer != drawing_draft:
+		reset_drawing_ink()
+	drawing_draft_model = m
+	drawing_draft = layer
+	drawing_draft_undo.append(before)
+	drawing_draft_redo.clear()
+	redraw_drawing_ink()
+	return ""
+
+func undo_drawing_ink(back: bool) -> bool:
+	var src := drawing_draft_undo if back else drawing_draft_redo
+	if src.is_empty() or drawing_draft == null:
+		return false
+	var dst := drawing_draft_redo if back else drawing_draft_undo
+	var changes: Dictionary = src.pop_back()
+	var other := {}
+	for point in changes:
+		other[point] = drawing_draft.get_pixelv(point)
+		drawing_draft.set_pixelv(point,changes[point])
+	dst.append(other)
+	redraw_drawing_ink()
+	return true
+
+func finish_drawing_piece() -> bool:
+	if drawing_draft_model != m or drawing_draft == null:
+		return true
+	var used := drawing_draft.get_used_rect()
+	if not used.has_area():
+		reset_drawing_ink()
+		return true
+	if not m.has_method("add_drawn_piece"):
+		return false
+	var result: Dictionary = m.add_drawn_piece(drawing_draft.get_region(used), used.position, retouch_text("Dibujo", "Drawing"))
+	if not result.get("ok",false):
+		match result.get("error",""):
+			"piece_limit":
+				note.text = retouch_text("El rig llegó a 64 piezas. El dibujo sigue disponible.", "The rig is full (64 parts). Your drawing is still available.")
+			"retouch_conflict":
+				note.text = retouch_text("Este proyecto tiene retoques por cuadro. No los voy a alterar. Tu dibujo sigue disponible.", "This project has frame retouches. They were not altered. Your drawing is still available.")
+			_:
+				note.text = retouch_text("No se pudo crear la pieza. El dibujo sigue disponible.", "Could not create the part. The drawing is still available.")
+		return false
+	reset_drawing_ink()
+	root_mode = false
+	selected_piece = int(result.piece)
+	changed(true)
+	return true
+
+
+func drawing_can_switch_document() -> bool:
+	if drawing_draft_model == m and drawing_draft != null and drawing_draft.get_used_rect().has_area():
+		note.text = retouch_text("Guardá tu dibujo o salí de Dibujo antes de cambiar de proyecto.", "Save your drawing or leave Drawing before changing projects.")
+		return false
+	return true

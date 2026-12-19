@@ -24,28 +24,103 @@ func pose():
 	return p.frames[f][k]
 
 
-func save_state():
-	return [p.duplicate(true), f, k, unlocked.duplicate()]
+# Logical history has no step limit. RAM holds compressed data up to this
+# budget; additional checkpoints can spill to a private session cache.
+var history_ram_budget := 16 * 1024 * 1024
+var history_ram_bytes := 0
+var _history_dir := ""
+var _checkpoint_id := 0
+
+
+func _checkpoint() -> Array:
+	var raw := var_to_bytes([p, f, k, unlocked])
+	var packed := raw.compress(FileAccess.COMPRESSION_ZSTD)
+	var algorithm := FileAccess.COMPRESSION_ZSTD
+	if packed.is_empty() or packed.size() >= raw.size():
+		packed = raw
+		algorithm = -1
+	if history_ram_bytes + packed.size() > history_ram_budget:
+		if _history_dir.is_empty():
+			_history_dir = OS.get_cache_dir().path_join("Forja-history").path_join(
+				"%d-%s" % [OS.get_process_id(), Crypto.new().generate_random_bytes(12).hex_encode()]
+			)
+		if DirAccess.make_dir_recursive_absolute(_history_dir) == OK:
+			_checkpoint_id += 1
+			var path := _history_dir.path_join("%d.bin" % _checkpoint_id)
+			var output := FileAccess.open(path, FileAccess.WRITE)
+			if output != null:
+				output.store_buffer(packed)
+				output.flush()
+				var complete := output.get_error() == OK and output.get_length() == packed.size()
+				output.close()
+				if complete:
+					return [raw.size(), algorithm, path]
+				DirAccess.remove_absolute(path)
+		# A full/unavailable disk is not a reason to discard Undo.
+	history_ram_bytes += packed.size()
+	return [raw.size(), algorithm, packed]
+
+
+func _read_checkpoint(entry: Array) -> Array:
+	var payload: PackedByteArray
+	if entry[2] is String:
+		payload = FileAccess.get_file_as_bytes(entry[2])
+	else:
+		payload = entry[2]
+	if payload.is_empty():
+		return []
+	if entry[1] >= 0:
+		payload = payload.decompress(entry[0], entry[1])
+	if payload.size() != entry[0]:
+		return []
+	var data = bytes_to_var(payload)
+	return data if data is Array and data.size() == 4 else []
+
+
+func _release_checkpoint(entry: Array) -> void:
+	if entry[2] is String:
+		DirAccess.remove_absolute(entry[2])
+	else:
+		history_ram_bytes -= entry[2].size()
+
+
+func _clear_history_stack(stack: Array) -> void:
+	for entry in stack:
+		_release_checkpoint(entry)
+	stack.clear()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and not _history_dir.is_empty():
+		# The final RefCounted notification cannot call methods on self.
+		for filename in DirAccess.get_files_at(_history_dir):
+			DirAccess.remove_absolute(_history_dir.path_join(filename))
+		DirAccess.remove_absolute(_history_dir)
 
 
 func record():
-	history.append(save_state())
-	if history.size() > clampi(int(130000.0 / maxi(1, n() * images.size())), 3, 30):
-		history.pop_front()
-	future.clear()
+	_clear_history_stack(future)
+	history.append(_checkpoint())
 
 
-func undo(back = true):
+func undo(back = true) -> bool:
 	var src = history if back else future
 	if src.is_empty():
-		return
+		return false
 	var dst = future if back else history
-	dst.append(save_state())
-	var a = src.pop_back()
-	install(a[0])
-	f = a[1]
-	k = a[2]
-	unlocked = a[3]
+	var previous: Array = _read_checkpoint(src.back())
+	if previous.is_empty():
+		return false # Keep both stacks and the live project unchanged.
+	var current := _checkpoint()
+	if not install(previous[0]):
+		_release_checkpoint(current)
+		return false
+	_release_checkpoint(src.pop_back())
+	dst.append(current)
+	f = previous[1]
+	k = previous[2]
+	unlocked = previous[3]
+	return true
 
 
 func good(v):
@@ -1570,6 +1645,66 @@ func available_slots():
 	return 64 if images.size() == 1 and has_blank_helper() else 64 - images.size()
 
 
+# Commit an independent image from the Drawing workspace, already expressed
+# in visible 1x canvas pixels. Validate before recording or mutating anything.
+func add_drawn_piece(ink: Image, at: Vector2i, label: String = "Dibujo") -> Dictionary:
+	if ink == null or ink.is_empty():
+		return {"ok": false, "error": "empty"}
+	var used := ink.get_used_rect()
+	if not used.has_area():
+		return {"ok": false, "error": "empty"}
+	if images.size() >= 64:
+		return {"ok": false, "error": "piece_limit"}
+	var bounds := Rect2i(at + used.position, used.size)
+	if not Rect2i(0, 0, w(), h()).encloses(bounds) or used.size.x > 4096 or used.size.y > 4096:
+		return {"ok": false, "error": "bounds"}
+	for anim in [p] + p.clips:
+		if not anim.get("frame_retouch", {}).is_empty():
+			# The retouch guard covers the entire old rig and compositing order.
+			# Do not silently invalidate authored frame corrections.
+			return {"ok": false, "error": "retouch_conflict"}
+	var crop := ink.get_region(used)
+	crop.convert(Image.FORMAT_RGBA8)
+	var root_transform: Transform2D = world(p.frames[f], -1)
+	var anchor: Vector2 = Vector2(bounds.position)
+	if p.west:
+		anchor.x += bounds.size.x
+		crop.flip_x()
+	var local: Vector2 = root_transform.affine_inverse() * anchor
+	var png := crop.save_png_to_buffer()
+	if png.is_empty():
+		return {"ok": false, "error": "encode"}
+	var name := label.strip_edges()
+	if name.is_empty():
+		name = "Dibujo"
+	var unique := name
+	var suffix := 2
+	while unique in p.names:
+		unique = "%s %d" % [name, suffix]
+		suffix += 1
+	record()
+	var id := images.size()
+	images.append(crop)
+	p.png.append("data:image/png;base64," + Marshalls.raw_to_base64(png))
+	p.names.append(unique)
+	p.rig.append([-1, local.x, local.y, 0, 0])
+	p.pivot_status.append("authored")
+	p.sizes.append(1)
+	p.scales.append(100)
+	p.rotation_modes.append(1)
+	p.order.append(id)
+	for anim in [p] + p.clips:
+		for j in anim.frames.size():
+			var top := 0.0
+			for existing in anim.frames[j]:
+				top = maxf(top, float(existing[3]))
+			anim.frames[j].append([0, 0, 0, top, 0])
+			anim.keys[j].append(j == 0)
+			anim.curves[j].append("linear")
+	k = id
+	return {"ok": true, "piece": id}
+
+
 func add_png(im, label, scale, replace, snapshot=true):
 	if snapshot:record()
 	if not replace and images.size() == 1 and has_blank_helper():
@@ -1888,8 +2023,8 @@ func set_size(width, height):
 
 func demo():
 	install(preload("res://mannequin.gd").make())
-	history.clear()
-	future.clear()
+	_clear_history_stack(history)
+	_clear_history_stack(future)
 	hidden.clear()
 	preview_revealed.clear()
 	unlocked.clear()

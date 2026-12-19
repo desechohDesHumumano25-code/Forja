@@ -169,8 +169,7 @@ func line_to(point):
 	line_anchor = point
 	tex.update(source)
 	queue_redraw()
-	if report_pixels:
-		painted.emit()
+	painted.emit()
 
 
 signal detached_key(event)
@@ -206,6 +205,5 @@ func bucket_fill(point: Vector2i) -> void:
 		stack.append(p + Vector2i.DOWN)
 	tex.update(source)
 	queue_redraw()
-	if report_pixels:
-		painted.emit()
+	painted.emit()
 	stroke_ended.emit()
