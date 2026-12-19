@@ -15,8 +15,10 @@ var factor = 1.
 var origin = Vector2.ZERO
 var ink = Color("09090b")
 var erase = false
+var fill_mode = false
 var drawing = false
 var last = Vector2i.ZERO
+var line_anchor := Vector2i(-1, -1)
 var edits = {}
 var grid = true
 
@@ -39,6 +41,7 @@ func display(im):
 		return
 	finish_stroke()
 	source = im
+	line_anchor = Vector2i(-1, -1)
 	drawing = false
 	tex = ImageTexture.create_from_image(im) if im else null
 	fit()
@@ -109,12 +112,18 @@ func _gui_input(e):
 			set_width(diameter + (-1 if e.button_index == 5 or e.shift_pressed else 1))
 			accept_event()
 			return
+		if e.pressed and e.button_index == 1 and fill_mode and not e.shift_pressed and inside:
+			bucket_fill(point)
+			line_anchor = Vector2i(-1, -1)
+			accept_event()
+			return
 		if e.button_index == 1:
 			if not e.pressed:
 				finish_stroke()
-			elif inside:
+			elif inside and not fill_mode:
 				drawing = true
-				last = point
+				var has_anchor := Rect2i(Vector2i.ZERO, source.get_size()).has_point(line_anchor)
+				last = line_anchor if e.shift_pressed and has_anchor else point
 				stroke_started.emit()
 				line_to(point)
 		elif e.pressed and e.button_index == 2 and inside:
@@ -157,6 +166,7 @@ func line_to(point):
 				for x in range(area.position.x, area.end.x):
 					edits["%d,%d" % [x, y]] = hex
 	last = point
+	line_anchor = point
 	tex.update(source)
 	queue_redraw()
 	if report_pixels:
@@ -171,3 +181,31 @@ func _input(e):
 		if e.keycode == KEY_ESCAPE or (e.ctrl_pressed and e.keycode in [KEY_Z, KEY_Y]):
 			detached_key.emit(e)
 			get_viewport().set_input_as_handled()
+
+
+func bucket_fill(point: Vector2i) -> void:
+	var target = source.get_pixelv(point).to_rgba32()
+	var color = Color.TRANSPARENT if erase and not fill_mode else ink
+	if target == color.to_rgba32():
+		return
+	var stack: Array[Vector2i] = [point]
+	var bounds = Rect2i(Vector2i.ZERO, source.get_size())
+	edits.clear()
+	stroke_started.emit()
+	while not stack.is_empty():
+		var p: Vector2i = stack.pop_back()
+		if not bounds.has_point(p) or source.get_pixelv(p).to_rgba32() != target:
+			continue
+		source.set_pixelv(p, color)
+		area_changed.emit(Rect2i(p, Vector2i.ONE), color)
+		if report_pixels:
+			edits["%d,%d" % [p.x, p.y]] = color.to_html(true)
+		stack.append(p + Vector2i.LEFT)
+		stack.append(p + Vector2i.RIGHT)
+		stack.append(p + Vector2i.UP)
+		stack.append(p + Vector2i.DOWN)
+	tex.update(source)
+	queue_redraw()
+	if report_pixels:
+		painted.emit()
+	stroke_ended.emit()

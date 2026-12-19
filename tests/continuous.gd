@@ -9,7 +9,11 @@ func run():
  ui.reset_demo()
  var m=ui.m
  ui.change_workspace(1)
+ assert(not ui.continuous())
+ ui.baked.button_pressed=false
+ ui.playing=true
  assert(ui.continuous())
+ ui.playing=false
  ui.baked.button_pressed=true
  assert(not ui.continuous())
  ui.baked.button_pressed=false
@@ -29,7 +33,7 @@ func run():
  ui.workspace_tabs[0].pressed.emit()
  assert(ui.workspace==0)
  ui.workspace_tabs[0].pressed.emit()
- assert(ui.continuous())
+ assert(not ui.continuous())
  ui.rename_cycle()
  await process_frame
  var dialog=root.get_last_exclusive_window()

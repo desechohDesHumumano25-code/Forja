@@ -9,7 +9,11 @@ var live_view = preload("res://continuous.gd").new()
 var baked = Button.new()
 
 func continuous():
-	return workspace == 1 and not baked.button_pressed and not checks.effects.button_pressed
+	# A paused pose equal to F1 must not shift just because a different tab or
+	# frame number changes the preview renderer. Keep smooth playback intact.
+	if workspace != 1 or baked.button_pressed or checks.effects.button_pressed:
+		return false
+	return playing or (m.f != 0 and m.p.frames[m.f] != m.p.frames[0])
 
 var board_texture: Texture2D
 var bones = Tree.new()
@@ -538,12 +542,136 @@ func view_entries():
 	var items = [["Alternar guías",toggle_gizmos],["Cuadrícula de píxeles    H", toggle_grid],["Centro    C",func(): center_toggle.button_pressed = not center_toggle.button_pressed],
 		["Círculo",func(): gizmo_buttons[0].button_pressed = not circle],["Ejes",func(): gizmo_buttons[1].button_pressed = not axes],
 		["Vista 1:1",toggle_native],["Acercar    +",magnify.bind(1.25)],["Alejar    −",magnify.bind(0.8)],["Encuadrar    Inicio",fit]]
+	if workspace != 3:
+		items.append([retouch_text("Imagen de referencia…", "Reference image…"), open_reference_controls])
 	if workspace == 2:
 		var options := []
 		for i in CENTER_BACKGROUNDS.size():
 			options.append([("✓  " if i == center_background else "") + tr(["Tema","Claro","Oscuro","Gris","Magenta"][i]),set_center_background.bind(i)])
 		items.append([tr("Fondo de vista"),options])
 	return items
+
+
+# The reference is editor-view state only, never project or render-model data.
+var reference_texture: ImageTexture
+var reference_opacity := 0.45
+var reference_position := Vector2i.ZERO
+var reference_visible := false
+var reference_name := ""
+var reference_dialog: AcceptDialog
+
+
+func load_canvas_reference(path: String) -> bool:
+	var image := Image.new()
+	if image.load(path) != OK or image.is_empty() or image.get_width() > 4096 or image.get_height() > 4096:
+		note.text = retouch_text("No se pudo cargar la referencia PNG (máx. 4096 × 4096).", "Could not load PNG reference (max. 4096 × 4096).")
+		return false
+	reference_texture = ImageTexture.create_from_image(image)
+	reference_name = path.get_file()
+	reference_position = ((Vector2(m.w(), m.h()) - Vector2(image.get_size())) / 2).floor()
+	reference_visible = true
+	board.queue_redraw()
+	return true
+
+
+func clear_canvas_reference():
+	reference_texture = null
+	reference_name = ""
+	reference_visible = false
+	board.queue_redraw()
+
+
+func choose_canvas_reference():
+	var picker := FileDialog.new()
+	add_child(picker)
+	picker.access = FileDialog.ACCESS_FILESYSTEM
+	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	picker.use_native_dialog = true
+	picker.title = retouch_text("Cargar PNG como referencia", "Load PNG as reference")
+	picker.add_filter("*.png", "PNG")
+	picker.file_selected.connect(func(path):
+		if load_canvas_reference(path):
+			open_reference_controls.call_deferred()
+		picker.queue_free()
+	)
+	picker.canceled.connect(picker.queue_free)
+	picker.popup_centered_ratio(0.65)
+
+
+func open_reference_controls():
+	if is_instance_valid(reference_dialog):
+		reference_dialog.hide()
+		reference_dialog.queue_free()
+	var dialog := AcceptDialog.new()
+	reference_dialog = dialog
+	add_child(dialog)
+	dialog.title = retouch_text("Imagen de referencia", "Reference image")
+	dialog.ok_button_text = retouch_text("Listo", "Done")
+	var host := VBoxContainer.new()
+	dialog.add_child(host)
+	txt(host, reference_name if reference_texture else retouch_text("No hay referencia cargada.", "No reference loaded."))
+	var actions = row(host)
+	btn(actions, retouch_text("Cargar PNG…", "Load PNG…"), func():
+		dialog.hide()
+		choose_canvas_reference.call_deferred()
+	)
+	var remove = btn(actions, retouch_text("Quitar referencia", "Remove reference"), func():
+		clear_canvas_reference()
+		open_reference_controls.call_deferred()
+	)
+	remove.disabled = reference_texture == null
+	var visibility := CheckBox.new()
+	visibility.text = retouch_text("Mostrar referencia (no recibe clics)", "Show reference (click-through)")
+	visibility.button_pressed = reference_visible
+	visibility.disabled = reference_texture == null
+	host.add_child(visibility)
+	visibility.toggled.connect(func(on):
+		reference_visible = on
+		board.queue_redraw()
+	)
+	var alpha_row = row(host)
+	txt(alpha_row, retouch_text("Opacidad", "Opacity"))
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 1
+	slider.value = reference_opacity * 100
+	slider.editable = reference_texture != null
+	put(alpha_row, slider, true)
+	var value_label = txt(alpha_row, "%d%%" % int(slider.value))
+	slider.value_changed.connect(func(v):
+		reference_opacity = v / 100.0
+		value_label.text = "%d%%" % int(v)
+		board.queue_redraw()
+	)
+	var location = row(host)
+	for axis in 2:
+		txt(location, ["X", "Y"][axis])
+		var coordinate := SpinBox.new()
+		coordinate.min_value = -4096
+		coordinate.max_value = 4096
+		coordinate.value = reference_position[axis]
+		coordinate.editable = reference_texture != null
+		location.add_child(coordinate)
+		coordinate.value_changed.connect(func(v):
+			reference_position[axis] = int(v)
+			board.queue_redraw()
+		)
+	txt(host, retouch_text("Solo se ve en el editor. No sale al exportar.", "Editor view only. Not included in exports."))
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(410, 245))
+
+
+func draw_canvas_reference(area: Rect2):
+	if workspace == 3 or not reference_visible or not reference_texture or reference_opacity <= 0.0:
+		return
+	var full := Rect2(offset + Vector2(reference_position) * zoom, reference_texture.get_size() * zoom)
+	var clipped := full.intersection(area)
+	if not clipped.has_area():
+		return
+	var source := Rect2((clipped.position - full.position) / zoom, clipped.size / zoom)
+	board.draw_texture_rect_region(reference_texture, clipped, source, Color(1, 1, 1, reference_opacity))
 
 
 func show_docs():
@@ -2105,8 +2233,9 @@ func _ready():
 	scale_png.tooltip_text = "Escala del PNG de entrada    ·    Agregar con Ctrl+I"
 	baked.text = "1×"
 	baked.toggle_mode = true
+	baked.button_pressed = true
 	baked.focus_mode = FOCUS_NONE
-	baked.tooltip_text = "Vista 1× · Ver píxeles finales en vez de movimiento continuo"
+	baked.tooltip_text = "Píxeles finales 1× · Activo por defecto. Desactivar solo para ver movimiento continuo subpíxel."
 	baked.toggled.connect(func(on):
 		if not on: checks.effects.button_pressed = false
 		update_view()
@@ -2777,6 +2906,7 @@ func draw_board():
 			board.draw_texture_rect(center_drag.move_patch,region,false)
 		else:
 			board.draw_texture_rect(part_preview if assembly and part_preview else board_texture, area, false)
+	draw_canvas_reference(area)
 	if grid_visible():
 		draw_pixel_grid(area)
 	if center_toggle.button_pressed and workspace != 3 and not playing:
@@ -3188,14 +3318,15 @@ func track_input(e):
 
 
 var project_label = Label.new()
-var circle = true
-var axes = true
+var circle = false
+var axes = false
 var center_toggle = Button.new()
 var grid_toggle = Button.new()
 var gizmo_eye = Button.new()
 var gizmo_buttons = []
 var saved_gizmos = [true, true, true, false]
 var root_mode = false
+var canvas_delete_target := -1
 var sprite_clip = []
 var multi = []
 var scrub_frames = false
@@ -3224,6 +3355,7 @@ func make_icons():
 		"rotate": '<path d="M15 9a6 6 0 1 1-2-4M9 5H14V1"/>',
 		"draw_pen": '<path d="M3 15l1-4L12.5 2.5l3 3L7 14ZM11 4l3 3M3 15h5"/>',
 		"draw_erase": '<path d="M2 11l8-8 5 5-7 7H6ZM6 8l5 5M9 15h7"/>',
+		"draw_fill": '<path d="m2.7 9 5.6-5.6 5.5 5.5-5.6 5.6a1 1 0 0 1-1.4 0l-4.1-4.1a1 1 0 0 1 0-1.4ZM6 1.8l3 3M3.2 8.4h9.4M15.8 10.8c1 1.2 1.7 2.2 1.7 3.2a1.7 1.7 0 0 1-3.4 0c0-1 .7-2 1.7-3.2Z"/>',
 		"draw_select": '<rect x="3" y="3" width="12" height="12" rx="1" stroke-dasharray="2 2"/>',
 		"draw_timeline": '<rect x="2" y="4" width="14" height="10" rx="1"/><path d="M2 8h14M6 8v6m4-6v6m3-6v6"/>',
 		"pivot": '<circle cx="9" cy="9" r="5"/><circle cx="9" cy="9" r="1"/><path d="M9 1V4M9 14V17M1 9H4M14 9H17"/>',
@@ -3389,6 +3521,7 @@ func toggle_bone_button(node, _column, id, _mouse):
 
 
 func reset_selection():
+	canvas_delete_target = -1
 	multi.clear()
 	root_mode = false
 	drag = {}
@@ -3470,7 +3603,7 @@ func gizmo_toggle(host, caption, kind):
 	var b = Button.new()
 	b.text = caption
 	b.toggle_mode = true
-	b.button_pressed = true
+	b.button_pressed = circle if kind == 0 else axes
 	b.focus_mode = FOCUS_NONE
 	b.tooltip_text = tr("Mostrar u ocultar ") + tr(caption).to_lower()
 	b.toggled.connect(
@@ -3566,6 +3699,8 @@ func edit_number(v, id):
 	elif assembly and id in ["x", "y"]:
 		var axis = 0 if id == "x" else 1
 		m.p.rig[m.k][axis + 1] = v
+	elif id == "z":
+		m.set_linked_depth(m.p.frames[m.f].duplicate(true), m.k, v)
 	elif id in ["px", "py"]:
 		m.pivot(Vector2(v - m.p.rig[m.k][3], 0) if id == "px" else Vector2(0, v - m.p.rig[m.k][4]))
 	else:
@@ -3604,8 +3739,7 @@ func movement(dx, dy, turn):
 		m.p.origin[0] += dx * (-1 if m.p.west else 1)
 		m.p.origin[1] += dy
 	elif mode.selected == 5 and dy != 0:
-		m.pose()[3] = m.depth_order(before, m.k, -dy)
-		m.mark(m.k)
+		m.set_linked_depth(before, m.k, int(before[m.k][3]) - dy, true)
 	elif turn:
 		m.pose()[2] = wrapf(m.pose()[2] + turn, -180, 180)
 		m.mark(m.k,before)
@@ -3614,7 +3748,53 @@ func movement(dx, dy, turn):
 	changed()
 
 
+var pending_piece_dialog: ConfirmationDialog
+
+
+func warn_pending_piece_switch(i: int, add := false) -> bool:
+	if not assembly or not parts_canvas.draft or (not root_mode and i == m.k):
+		return false
+	# Restore the old highlight if the tree already selected the requested piece.
+	if tree_items.has(m.k):
+		var was_refreshing: bool = refreshing
+		refreshing = true
+		tree_items[m.k].select(0)
+		refreshing = was_refreshing
+	if is_instance_valid(pending_piece_dialog):
+		return true
+	var dialog := ConfirmationDialog.new()
+	pending_piece_dialog = dialog
+	var current_name := str(m.p.names[m.k])
+	dialog.title = retouch_text("Retoque sin confirmar", "Unconfirmed retouch")
+	dialog.dialog_text = retouch_text("Hay cambios sin confirmar en «%s»." , "There are unconfirmed edits in “%s”.") % current_name
+	dialog.ok_button_text = retouch_text("Aplicar y cambiar", "Apply and switch")
+	dialog.cancel_button_text = retouch_text("Seguir editando", "Keep editing")
+	dialog.add_button(retouch_text("Descartar y cambiar", "Discard and switch"), true, "discard")
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		parts_canvas.accept_transform()
+		dialog.queue_free()
+		choose_piece(i, add)
+		update_view(false)
+	)
+	dialog.custom_action.connect(func(action):
+		if action == "discard":
+			parts_canvas.choose(parts_canvas.tool)
+			dialog.hide()
+			dialog.queue_free()
+			choose_piece(i, add)
+			update_view(false)
+	)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+	note.text = retouch_text("Retoque sin confirmar.", "Unconfirmed retouch.")
+	return true
+
+
 func choose_piece(i, add = false):
+	if warn_pending_piece_switch(int(i), add):
+		return
+	canvas_delete_target = -1
 	parts_canvas.finish_stroke()
 	selected_column = -1
 	if i < 0:
@@ -3941,6 +4121,14 @@ func build_drawing_transport(host):
 
 
 func build_frame_center(host):
+	var fill_button = btn(host, "", set_center_tool.bind("fill"))
+	fill_button.icon = icons.draw_fill
+	fill_button.add_theme_constant_override("icon_max_width", 17)
+	fill_button.theme_type_variation = "Tool"
+	fill_button.toggle_mode = true
+	fill_button.tooltip_text = retouch_text("Rellenar una zona contigua", "Fill a connected area")
+	fill_button.accessibility_name = retouch_text("Rellenar", "Fill")
+	center_buttons.fill = fill_button
 	drawing_select_button = build_dropdown(host,"Selección",drawing_selection_entries)
 	drawing_select_button.flat = false
 	configure_drawing_icon(drawing_select_button, "draw_lasso_big", "Selección", "Selection")
@@ -4203,8 +4391,21 @@ func set_center_tool(tool: String):
 	board.queue_redraw()
 
 
+func canvas_cell(pos: Vector2, canvas_offset: Vector2, canvas_zoom: float) -> Vector2i:
+	return Vector2i(((pos - canvas_offset) / canvas_zoom).floor())
+
+
 func center_point(pos: Vector2) -> Vector2i:
-	return Vector2i(((pos-offset)/zoom).floor())
+	return canvas_cell(pos, offset, zoom)
+
+
+func canvas_drag_step(pos: Vector2, state: Dictionary) -> Vector2:
+	var d := canvas_cell(pos, state.off, state.zoom) - canvas_cell(state.start, state.off, state.zoom)
+	if state.op == 8:
+		d.y = 0
+	elif state.op == 9:
+		d.x = 0
+	return Vector2(d)
 
 
 func drawing_pen_hint() -> String:
@@ -4313,7 +4514,7 @@ func center_finish():
 		if not Rect2i(0,0,m.w(),m.h()).encloses(Rect2i(center_selection.position+shift,center_selection.size)):
 			note.text = tr("La selección está vacía, el destino está ocupado o sale del lienzo.")
 			return
-		edits = FrameCenterOps.shifted_ink(exported,gesture.get("move_ink",{}),shift)
+		edits = FrameCenterOps.shifted_ink(exported,gesture.get("move_ink",{}),shift,m.p.paint.get(str(m.f),{}))
 	var problem := FrameCenterOps.apply(m,edits,exported,FrameCenterOps.MAX_SELECTION)
 	if gesture.kind == "pen" and (problem.is_empty() or problem == "empty"):
 		center_pen_anchor = gesture.end
@@ -4418,6 +4619,10 @@ func center_input(e) -> bool:
 			if kind == "pen" and e.ctrl_pressed:
 				return false
 			if kind not in ["pan","zoom"] and not bounds.has_point(point):
+				return true
+			if kind == "fill":
+				if not e.shift_pressed:
+					center_fill(point)
 				return true
 			if kind in ["pixel","rect"] and center_selection_contains(point) and not e.shift_pressed:
 				kind = "move"
@@ -4644,6 +4849,8 @@ func draw_center_tools():
 
 
 func canvas_input(e):
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		canvas_delete_target = -1
 	if center_input(e):
 		return
 	if retouch_active and e is InputEventMouseButton:
@@ -4691,10 +4898,17 @@ func canvas_input(e):
 		var relative = e.position - offset - current().origin * zoom
 		var op = 4 if e.button_index == 3 or workspace == 3 else (1 if e.button_index == 2 else mode.selected)
 		var id = live_view.hit(m,(e.position-offset)/zoom) if continuous() else m.hit((e.position - offset) / zoom)
+		if e.button_index == MOUSE_BUTTON_LEFT and id >= 0 and op in [0, 5] and warn_pending_piece_switch(id, e.shift_pressed):
+			return
 		if e.shift_pressed and e.button_index == 1 and id >= 0 and op < 6:
 			choose_piece(id, true)
 			update_view(false)
 			return
+		# Retouch uses the visible piece under the mouse, even near the old pivot.
+		# Select before calculating gizmo proximity so the other piece is not masked.
+		if workspace == 0 and e.button_index == MOUSE_BUTTON_LEFT and op == 0 and id >= 0 and (root_mode or id != m.k) and id not in multi:
+			choose_piece(id)
+			relative = e.position - offset - current().origin * zoom
 		if root_mode and op not in [4, 6, 7]:
 			op = 0
 		if op == 0 and not root_mode and relative.length() > 6:
@@ -4710,11 +4924,16 @@ func canvas_input(e):
 				choose_piece(id)
 		if op == 5 and id >= 0 and relative.length() > 6:
 			choose_piece(id)
+		if e.button_index == MOUSE_BUTTON_LEFT and op == 0 and id >= 0 and not root_mode and multi.size() <= 1:
+			if m.k != id:
+				choose_piece(id)
+			canvas_delete_target = id
 		drag = {
 			"op": op,
 			"start": e.position,
 			"off": offset,
 			"before": m.p.frames[m.f].duplicate(true),
+			"zoom": zoom,
 			"pose": m.pose().duplicate(),
 			"angle": relative.angle(),
 			"tr": current(),
@@ -4736,8 +4955,12 @@ func canvas_input(e):
 			offset = (drag.off + delta).round()
 			board.queue_redraw()
 			return
+		var translation := int(drag.op) in [0, 8, 9]
+		var snapped := canvas_drag_step(e.position, drag) if translation else Vector2.ZERO
+		if translation and snapped == drag.prev:
+			return
 		if not drag.recorded:
-			if delta.length() < 1:
+			if not translation and delta.length() < 1:
 				return
 			m.record()
 			drag.recorded = true
@@ -4758,25 +4981,14 @@ func canvas_input(e):
 			if not m.solve((e.position - offset) / zoom):
 				note.text = "IK requiere un segundo segmento con padre"
 		elif drag.op == 5:
-			var z = clampi(int(drag.pose[3] - round(delta.y / 6.)), -999, 999)
-			if z != drag.pose[3]:
-				var trial = drag.before.duplicate(true)
-				var direction = signi(z - int(drag.pose[3]))
-				trial[m.k][3] = z - direction
-				z = m.depth_order(trial, m.k, direction)
-			m.pose()[3] = z
-			m.mark(m.k)
+			var z = int(drag.pose[3] - round(delta.y / 6.))
+			m.set_linked_depth(drag.before, m.k, z, true)
 		else:
-			if drag.op == 8:
-				delta.y = 0
-			if drag.op == 9:
-				delta.x = 0
-			var d = (delta / zoom).round() if assembly else delta / zoom
 			if root_mode:
-				m.p.origin = [drag.root[0] + d.x * (-1 if m.p.west else 1), drag.root[1] + d.y]
+				m.p.origin = [drag.root[0] + snapped.x * (-1 if m.p.west else 1), drag.root[1] + snapped.y]
 			else:
-				move_selection(drag.before, d - drag.prev if assembly else d)
-				drag.prev = d
+				move_selection(drag.before, snapped - drag.prev if assembly else snapped)
+			drag.prev = snapped
 		changed()
 
 
@@ -4883,6 +5095,23 @@ func brush_width_wheel(e) -> bool:
 	return true
 
 
+func painting_key(e: InputEventKey) -> bool:
+	if e.echo or e.get_modifiers_mask() or workspace not in [0, 2]:
+		return false
+	var key: int = e.keycode if e.keycode else e.physical_keycode
+	if key not in [KEY_E, KEY_P]:
+		return false
+	if workspace == 2:
+		select_mode(7 if key == KEY_E else 6)
+	else:
+		parts_canvas.finish_stroke()
+		parts_canvas.choose(0)
+		parts_canvas.erase = key == KEY_E
+		var button: Button = parts_canvas.get_meta("rubber" if parts_canvas.erase else "pen")
+		button.button_pressed = true
+	return true
+
+
 func _input(e):
 	if is_instance_valid(lesson_cycle_spotlight) and lesson_cycle_spotlight.filter_event(e):
 		return
@@ -4908,6 +5137,9 @@ func _input(e):
 			var chord := ShortcutBook.chord(e)
 			if key_bindings.ids_for(chord) not in ["save","save_as"] or chord & (KEY_MASK_CTRL | KEY_MASK_META) == 0:
 				return
+		if not editing_text and not library_panel.visible and review_model == null and tutorial_step < 0 and painting_key(e):
+			get_viewport().set_input_as_handled()
+			return
 		e = key_bindings.remap(e,editing_text)
 		if e == null:
 			return
@@ -4992,7 +5224,7 @@ func _input(e):
 		set_brush_tip(e.keycode-KEY_1)
 		get_viewport().set_input_as_handled()
 		return
-	if assembly and parts_canvas.has_focus() and parts_canvas.transform_key(e):
+	if assembly and (parts_canvas.has_focus() or parts_canvas.draft) and parts_canvas.transform_key(e):
 		get_viewport().set_input_as_handled()
 		return
 	if focus == bones and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
@@ -5067,6 +5299,11 @@ func _input(e):
 				set_center_tool("move")
 				get_viewport().set_input_as_handled()
 				return
+	if e.keycode == KEY_DELETE and not e.echo and not e.get_modifiers_mask() and board.has_focus() and workspace in [0, 1, 2] and not root_mode and not retouch_active and drag.is_empty() and selected_column < 0 and canvas_delete_target >= 0 and canvas_delete_target == m.k:
+		canvas_delete_target = -1
+		remove_piece()
+		get_viewport().set_input_as_handled()
+		return
 	if e.keycode == KEY_ESCAPE and not center_drag.is_empty():
 		center_discard()
 		get_viewport().set_input_as_handled()
@@ -5343,12 +5580,20 @@ func undo(back):
 	finish_dab()
 	if (m.history if back else m.future).is_empty():
 		return
+	var saved_zoom = zoom
+	var saved_offset = offset
+	var saved_part_zoom = parts_canvas.factor
+	var saved_part_origin = parts_canvas.origin
 	reset_selection()
-	var prev_size = Vector2i(m.w(), m.h())
 	m.undo(back)
 	changed(true)
-	if prev_size != Vector2i(m.w(), m.h()):
-		fit()
+	zoom = saved_zoom
+	offset = saved_offset
+	board.queue_redraw()
+	if parts_canvas.source:
+		parts_canvas.factor = saved_part_zoom
+		parts_canvas.origin = saved_part_origin
+		parts_canvas.queue_redraw()
 
 
 func set_key(flag):
@@ -5989,6 +6234,27 @@ func toggle_all():
 	rebuild_ui()
 
 
+var retouch_recent: Array[String] = []
+var retouch_swatch_buttons: Array[Button] = []
+
+
+func refresh_retouch_swatches():
+	for i in retouch_swatch_buttons.size():
+		var button := retouch_swatch_buttons[i]
+		var filled := i < retouch_recent.size()
+		button.disabled = not filled
+		button.modulate = Color.html(retouch_recent[i]) if filled else Color("#6c7481")
+		button.tooltip_text = "#" + retouch_recent[i].substr(0, 6) if filled else retouch_text("Color reciente vacío", "Empty recent color")
+
+
+func remember_retouch_color(color: Color):
+	var rgba := color.to_html(true)
+	retouch_recent.erase(rgba)
+	retouch_recent.push_front(rgba)
+	retouch_recent.resize(mini(3, retouch_recent.size()))
+	refresh_retouch_swatches()
+
+
 func paint_tools(host, canvas):
 	var bar = row(host)
 	var pen = btn(bar, "Pincel", func(): pass)
@@ -6006,8 +6272,8 @@ func paint_tools(host, canvas):
 	pen.button_pressed = true
 	pen.accessibility_name = tr("Pincel")
 	rubber.accessibility_name = tr("Goma")
-	pen.tooltip_text = "Pintar un píxel o arrastrar para trazar"
-	rubber.tooltip_text = "Volver transparentes los píxeles del trazo"
+	pen.tooltip_text = "Pincel · P · Mayús + clic: línea desde el último punto"
+	rubber.tooltip_text = "Volver transparentes los píxeles del trazo · E"
 	pen.pressed.connect(func(): canvas.erase = false)
 	rubber.pressed.connect(func(): canvas.erase = true)
 	var picker = ColorPickerButton.new()
@@ -6016,7 +6282,11 @@ func paint_tools(host, canvas):
 	picker.custom_minimum_size.x = 38
 	picker.tooltip_text = "Elegir color · clic derecho en la imagen para tomar una muestra"
 	put(bar, picker, true)
-	picker.color_changed.connect(func(c): canvas.ink = c)
+	picker.color_changed.connect(func(c):
+		canvas.ink = c
+		if canvas == parts_canvas:
+			remember_retouch_color(c)
+	)
 	canvas.sampled.connect(
 		func(c):
 			if c.a > 0:
@@ -6024,6 +6294,8 @@ func paint_tools(host, canvas):
 				canvas.ink = c
 				pen.button_pressed = true
 				canvas.erase = false
+				if canvas == parts_canvas:
+					remember_retouch_color(c)
 	)
 	var fit_piece = btn(bar, "Ajustar", canvas.fit)
 	fit_piece.icon = icons.review
@@ -6040,11 +6312,18 @@ func paint_tools(host, canvas):
 			button.add_theme_constant_override("icon_max_width", 15)
 			button.toggle_mode = true
 			button.button_group = group
-		select.tooltip_text = "Arrastrá para seleccionar, mover o estirar. Ctrl+D duplica. Enter confirma y Esc cancela."
+		var fill = btn(actions, "", func(): canvas.choose(0); canvas.fill_mode = true; canvas.grab_focus())
+		fill.icon = icons.draw_fill
+		fill.add_theme_constant_override("icon_max_width", 16)
+		fill.toggle_mode = true
+		fill.button_group = group
+		fill.tooltip_text = retouch_text("Rellenar una zona contigua", "Fill a connected area")
+		fill.accessibility_name = retouch_text("Rellenar", "Fill")
+		select.tooltip_text = "Arrastrá para seleccionar, mover o estirar. Ctrl+D duplica. Ctrl+S confirma y Esc cancela."
 		frame.tooltip_text = "Arrastrá un borde para ajustar el lienzo. Shift permite recortar píxeles pintados."
 		pen.pressed.connect(canvas.choose.bind(0))
 		rubber.pressed.connect(canvas.choose.bind(0))
-		btn(actions,"✓",canvas.accept_transform).tooltip_text = "Confirmar · Enter"
+		btn(actions,"✓",canvas.accept_transform).tooltip_text = "Confirmar · Ctrl+S"
 		btn(actions,"×",func(): canvas.choose(canvas.tool)).tooltip_text = "Cancelar · Esc"
 	var sizes = row(host)
 	txt(sizes, "Brocha", muted, 12)
@@ -6052,6 +6331,23 @@ func paint_tools(host, canvas):
 	width.value_changed.connect(canvas.set_width)
 	canvas.width_changed.connect(width.set_value_no_signal)
 	if canvas == parts_canvas:
+		var swatches = row(host)
+		txt(swatches, retouch_text("Recientes", "Recent"), muted, 12)
+		for i in 3:
+			var slot = btn(swatches, "■", func():
+				if i < retouch_recent.size():
+					var c := Color.html(retouch_recent[i])
+					picker.color = c
+					canvas.ink = c
+					canvas.erase = false
+					pen.button_pressed = true
+					canvas.choose(0)
+					remember_retouch_color(c)
+			)
+			slot.custom_minimum_size.x = 28
+			slot.accessibility_name = retouch_text("Color reciente", "Recent color") + " " + str(i + 1)
+			retouch_swatch_buttons.append(slot)
+		refresh_retouch_swatches()
 		detached_button = btn(sizes, "Desacoplar", toggle_detached)
 	put(host, canvas, true)
 	canvas.size_flags_vertical = SIZE_EXPAND_FILL
@@ -6167,7 +6463,9 @@ func move_selection(before, d):
 	if not assembly:
 		m.move_linked(before, ids, d)
 		return
-	# Assembly moves selected bind points and their connected descendants.
+	# Both the setup view and Animation move the whole linked group.
+	# Disconnected descendants stay put unless selected in their own group.
+	ids = m.linked_move_roots(ids).keys()
 	var shifts = {}
 	for i in m.images.size():
 		var parent = int(m.p.rig[i][0])
@@ -7039,12 +7337,19 @@ func toggle_detached():
 func floating_input(e):
 	if not e is InputEventKey or not e.pressed:
 		return
+	var typing = floating.gui_get_focus_owner() is LineEdit or floating.gui_get_focus_owner() is TextEdit
+	if not typing and parts_canvas.draft and parts_canvas.transform_key(e):
+		floating.set_input_as_handled()
+		return
 	if e.keycode == KEY_ESCAPE and not e.echo:
 		floating.set_input_as_handled()
 		switch_parts.call_deferred()
-	elif not (floating.gui_get_focus_owner() is LineEdit or floating.gui_get_focus_owner() is TextEdit):
+	elif not typing:
+		if painting_key(e):
+			floating.set_input_as_handled()
+			return
 		var mapped = key_bindings.remap(e)
-		if is_history_shortcut(mapped):
+		if mapped != null and is_history_shortcut(mapped):
 			floating.set_input_as_handled()
 			undo(mapped.keycode == KEY_Z and not mapped.shift_pressed)
 
@@ -7373,3 +7678,28 @@ func show_decontam():
 		commit_piece())
 	d.popup_centered(Vector2i(900,460))
 	return d
+
+
+func center_fill(point: Vector2i):
+	var image: Image = m.render(m.f)
+	var target := image.get_pixelv(point).to_rgba32()
+	var ink: Color = brush.color
+	if target == ink.to_rgba32():
+		return
+	var pending: Array[Vector2i] = [point]
+	var edits := {}
+	var bounds := Rect2i(Vector2i.ZERO, image.get_size())
+	while not pending.is_empty():
+		var p: Vector2i = pending.pop_back()
+		if not bounds.has_point(p) or edits.has(p) or image.get_pixelv(p).to_rgba32() != target:
+			continue
+		edits[p] = ink
+		if edits.size() > 262144:
+			note.text = retouch_text("Relleno demasiado grande", "Fill area is too large")
+			return
+		pending.append_array([p + Vector2i.LEFT, p + Vector2i.RIGHT, p + Vector2i.UP, p + Vector2i.DOWN])
+	var problem: String = FrameCenterOps.apply(m, edits, image, 262144)
+	if problem.is_empty():
+		changed()
+	elif problem != "empty":
+		note.text = retouch_text("No se pudo rellenar: ", "Could not fill: ") + problem

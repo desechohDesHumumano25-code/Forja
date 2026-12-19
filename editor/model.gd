@@ -1944,26 +1944,62 @@ func scale_of(i):
 	return float(p.scales[i]) / 100.
 
 
-func depth_order(row, i, direction):
-	var z = int(row[i][3]) + direction
-	var occupied = {}
-	for j in images.size():
-		if i != j:
-			occupied[int(row[j][3])] = true
-	while occupied.has(z):
-		z += direction
-	return z
+func linked_depth_pieces(i):
+	var ids = [i]
+	for child in images.size():
+		if child == i:
+			continue
+		var current = child
+		while current >= 0 and not unlocked.has(current):
+			current = int(p.rig[current][0])
+			if current == i:
+				ids.append(child)
+				break
+	return ids
 
 
-# Use the original drag pose for the active frame and the full previous
-# trajectory elsewhere. Never interpolate a negative delta independently.
-func move_linked(before, ids, delta):
-	var selected = {}
+func set_linked_depth(before, i, target, skip_occupied = false):
+	var ids = linked_depth_pieces(i)
+	var delta = int(target) - int(before[i][3])
+	var lower = -1998
+	var upper = 1998
+	for member in ids:
+		lower = maxi(lower, -999 - int(before[member][3]))
+		upper = mini(upper, 999 - int(before[member][3]))
+	delta = clampi(delta, lower, upper)
+	if skip_occupied and delta != 0:
+		var occupied = {}
+		for j in images.size():
+			if j not in ids:
+				occupied[int(before[j][3])] = true
+		var step = signi(delta)
+		while delta >= lower and delta <= upper:
+			if not ids.any(func(member): return occupied.has(int(before[member][3]) + delta)):
+				break
+			delta += step
+		if delta < lower or delta > upper:
+			delta = 0
+	for member in ids:
+		var z = int(before[member][3]) + delta
+		if p.frames[f][member][3] != z:
+			p.frames[f][member][3] = z
+			mark(member)
+
+
+func linked_move_roots(ids) -> Dictionary:
+	var selected := {}
 	for i in ids:
 		var top = i
 		while not unlocked.has(top) and p.rig[top][0] >= 0:
 			top = int(p.rig[top][0])
 		selected[top] = true
+	return selected
+
+
+# Use the original drag pose for the active frame and the full previous
+# trajectory elsewhere. Never interpolate a negative delta independently.
+func move_linked(before, ids, delta):
+	var selected := linked_move_roots(ids)
 	var tracks = capture_links(selected.keys(),before)
 	var row = p.frames[f]
 	for i in selected:

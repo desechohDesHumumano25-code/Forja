@@ -153,15 +153,20 @@ static func selected_ink(image: Image, rect: Rect2i, mask: Dictionary = {}) -> D
 	return from
 
 
-static func shifted_ink(image: Image, from: Dictionary, shift: Vector2i) -> Dictionary:
+static func shifted_ink(image: Image, from: Dictionary, shift: Vector2i, drawing_layer: Dictionary = {}) -> Dictionary:
 	if shift == Vector2i.ZERO:
 		return {}
 	var bounds := Rect2i(Vector2i.ZERO, image.get_size())
 	var result := {}
 	for point in from:
 		var dst: Vector2i = point + shift
-		if not bounds.has_point(dst) or (not from.has(dst) and image.get_pixelv(dst).a > 0):
+		if not bounds.has_point(dst):
 			return {}
+		if not from.has(dst) and image.get_pixelv(dst).a > 0:
+			# Allow replacing ink drawn on this frame, not silently covering rig pixels.
+			var painted := Color.html(str(drawing_layer.get("%d,%d" % [dst.x, dst.y], "00000000")))
+			if painted.a == 0:
+				return {}
 		result[point] = Color(0,0,0,0)
 	for point in from:
 		result[point + shift] = from[point]

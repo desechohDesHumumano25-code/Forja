@@ -42,6 +42,7 @@ func reset_transform():
 	queue_redraw()
 
 func choose(value):
+	fill_mode = false
 	finish_stroke()
 	reset_transform()
 	tool = value
@@ -207,7 +208,7 @@ func transform_key(e):
 		return false
 	if e.keycode == KEY_ESCAPE or (draft and e.ctrl_pressed and e.keycode == KEY_Z):
 		choose(tool)
-	elif e.keycode in [KEY_ENTER,KEY_KP_ENTER]:
+	elif e.ctrl_pressed and not e.alt_pressed and not e.shift_pressed and e.keycode == KEY_S and draft:
 		accept_transform()
 	elif tool == 1 and e.ctrl_pressed and e.keycode == KEY_V and clip_image:
 		choose(1)
