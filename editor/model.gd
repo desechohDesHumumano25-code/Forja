@@ -339,8 +339,13 @@ func stash():
 
 
 func save_json():
+	return save_text(save_doc(false))
+
+
+# A deep copy can be turned into text on another thread while editing continues.
+func save_doc(deep: bool) -> Array:
 	stash()
-	var doc = p.duplicate()
+	var doc = p.duplicate(deep)
 	if not unlocked.is_empty(): doc.open_links = unlocked.keys()
 	var has_moves: bool = not p.get("frame_retouch", {}).is_empty()
 	if not has_moves:
@@ -348,7 +353,11 @@ func save_json():
 			if not clip.get("frame_retouch", {}).is_empty():
 				has_moves = true
 				break
-	return JSON.stringify(doc, "", true, has_moves)
+	return [doc, has_moves]
+
+
+static func save_text(saved: Array) -> String:
+	return JSON.stringify(saved[0], "", true, saved[1])
 
 
 func activate(i):

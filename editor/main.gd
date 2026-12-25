@@ -385,6 +385,11 @@ func file_entries():
 		recent.append([path.get_file(), open_recent.bind(path)])
 	if not recent.is_empty():
 		items.append(["Recientes", recent])
+	var lost = []
+	for path in orphan_sessions():
+		lost.append([path.get_file(), ask_recover_session.bind(path)])
+	if not lost.is_empty():
+		items.append(["Recuperar sesiones", lost])
 	return items + [["Recargar    F5", reload_project], ["Ejemplo", trigger.bind("Ejemplo")], [],
 		["Guardar    Ctrl+S", save_project], ["Guardar como    Ctrl+Shift+S", choose.bind("save")], [],
 		["Agregar pieza", choose.bind("add")], ["Importar plancha", choose.bind("sheet")],
@@ -481,6 +486,7 @@ func set_language(locale):
 
 
 func _exit_tree():
+	finish_save()
 	languages.clear()
 
 
@@ -2699,6 +2705,7 @@ func _ready():
 	note.add_theme_color_override("font_color", mint)
 	txt(foot, "Forja", muted, 12)
 	m.demo()
+	var recovered = false
 	developer_preview_token = DeveloperPanel.preview_token()
 	if not developer_preview_token.is_empty():
 		var preview_path := DeveloperPanel.preview_dir(developer_preview_token)
@@ -2707,10 +2714,12 @@ func _ready():
 			get_tree().quit(2)
 			return
 		autosave_path = preview_path.path_join("session.json")
-	elif FileAccess.file_exists(autosave_path):
-		var a = JSON.parse_string(FileAccess.get_file_as_string(autosave_path))
-		if m.install(a):
-			note.text = "Sesión recuperada"
+	else:
+		claim_window()
+		if FileAccess.file_exists(autosave_path):
+			var a = JSON.parse_string(FileAccess.get_file_as_string(autosave_path))
+			if m.install(a):
+				recovered = true
 	link_path = ProjectSettings.globalize_path("user://")
 	if developer_preview_token.is_empty():
 		configure_bridge()
@@ -2721,6 +2730,12 @@ func _ready():
 	rig_popup.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
 	board.grab_focus()
 	fit.call_deferred()
+	if recovered:
+		session_modified = session_was_modified(autosave_path)
+		project_info()
+		note.text = "Sesión recuperada"
+	if developer_preview_token.is_empty() and not orphan_sessions().is_empty():
+		note.text = "Quedó trabajo de otra ventana en Archivo → Recuperar sesiones"
 	if not developer_preview_token.is_empty():
 		developer_preview_ready.call_deferred()
 	elif not FileAccess.file_exists("user://welcome-v1"):
@@ -6036,7 +6051,11 @@ func choose(kind):
 			d.add_filter("*.png", tr("Imagen PNG"))
 		_:
 			d.add_filter("*.png", "Pieza PNG")
-	d.file_selected.connect(file_action.bind(kind))
+	if kind == "open":
+		# Same confirmation as Recent files: never drop unsaved work silently.
+		d.file_selected.connect(open_recent)
+	else:
+		d.file_selected.connect(file_action.bind(kind))
 	d.dir_selected.connect(file_action.bind(kind))
 	d.canceled.connect(d.queue_free)
 	d.popup_centered_ratio(0.72)
@@ -6074,6 +6093,7 @@ func file_action(path, kind):
 				changed(true)
 				fit()
 				session_modified = false
+				remember_modified()
 				project_info()
 		"save":
 			if path.get_extension().to_lower() != "json":
@@ -6088,6 +6108,7 @@ func file_action(path, kind):
 			if success:
 				current_path = path
 				session_modified = false
+				remember_modified()
 				project_info()
 		"png":
 			success = m.render(m.f).save_png(path) == OK
@@ -6142,7 +6163,121 @@ func file_action(path, kind):
 	)
 
 
+# Each open window owns a slot: its own autosave and MCP folder. Windows refuses
+# to delete a file that another process keeps open, so a slot frees itself
+# even after a crash. The first window keeps the historical file names.
+const MAX_WINDOWS = 16
+var window_slot = 1
+var window_lock: FileAccess
+
+
+func slot_path(slot: int) -> String:
+	return "user://sesion.json" if slot == 1 else "user://sesion-%d.json" % slot
+
+
+func slot_busy(slot: int) -> bool:
+	var lock = slot_path(slot).get_basename() + ".lock"
+	return FileAccess.file_exists(lock) and DirAccess.remove_absolute(ProjectSettings.globalize_path(lock)) != OK
+
+
+func claim_window() -> void:
+	for slot in range(1, MAX_WINDOWS + 1):
+		if slot_busy(slot):
+			continue
+		window_lock = FileAccess.open(slot_path(slot).get_basename() + ".lock", FileAccess.WRITE)
+		window_slot = slot
+		autosave_path = slot_path(slot)
+		return
+	window_slot = OS.get_process_id()
+	autosave_path = slot_path(window_slot)
+
+
+func remember_modified() -> void:
+	write_text(autosave_path + ".estado", "1" if session_modified else "0")
+
+
+func session_was_modified(path: String) -> bool:
+	# Sessions from older versions have no mark: assume there is work to protect.
+	return FileAccess.get_file_as_string(path + ".estado") != "0" if FileAccess.file_exists(path + ".estado") else true
+
+
+# Unsaved work left by windows that are no longer open.
+func orphan_sessions() -> Array:
+	var found = []
+	for file in DirAccess.get_files_at("user://"):
+		if not file.begins_with("sesion") or file.get_extension() != "json":
+			continue
+		var path = "user://" + file
+		if path == autosave_path or not session_was_modified(path):
+			continue
+		var tail = file.get_basename().trim_prefix("sesion-")
+		if not slot_busy(int(tail) if tail.is_valid_int() else 1):
+			found.append(path)
+	return found
+
+
+func ask_recover_session(path: String) -> void:
+	if not drawing_can_switch_document() or lesson_guard():
+		return
+	if session_modified:
+		confirm(tr("¿Abrir ") + path.get_file() + tr(" y descartar los cambios sin guardar?"), recover_session.bind(path))
+	else:
+		recover_session(path)
+
+
+func recover_session(path: String) -> void:
+	var incoming = preload("res://model.gd").new()
+	if not FileAccess.file_exists(path) or not incoming.install(JSON.parse_string(FileAccess.get_file_as_string(path))):
+		note.text = "No se pudo completar · revisá el formato y la ruta"
+		return
+	m = incoming
+	reset_selection()
+	current_path = ""
+	changed(true)
+	fit()
+	project_info()
+	save_local()
+	if not dirty:
+		for old in [path, path + ".estado"]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(old))
+		note.text = "Sesión recuperada"
+
+
+# Autosave in the background: only the copy of the project happens on this thread.
+var save_task := -1
+var save_result := {}
+
+
+func save_later() -> void:
+	var saved = m.save_doc(true)
+	var writer = m.save_text
+	var temporary = ProjectSettings.globalize_path(autosave_path + ".tmp")
+	var target = ProjectSettings.globalize_path(autosave_path)
+	var result = {"ok": false}
+	save_result = result
+	dirty = false
+	save_task = WorkerThreadPool.add_task(func():
+		result.ok = write_text(temporary, writer.call(saved)) and DirAccess.rename_absolute(temporary, target) == OK
+	)
+
+
+# Waits for a pending autosave, so two writes never touch the same file.
+func finish_save() -> void:
+	if save_task < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(save_task)
+	save_task = -1
+	if save_result.ok:
+		remember_modified()
+		return
+	dirty = true
+	if not saved_session.is_empty():
+		saved_session.dirty = true
+	note.text = "Falló el autoguardado · guardá una copia"
+
+
 func save_local():
+	finish_save()
 	if tutorial_step >= 0:
 		return
 	if write_text(autosave_path + ".tmp", m.save_json()):
@@ -6152,6 +6287,7 @@ func save_local():
 		)
 		if err == OK:
 			dirty = false
+			remember_modified()
 			return
 	note.text = "Falló el autoguardado · guardá una copia"
 
@@ -6175,8 +6311,10 @@ func _notification(what):
 		stop_time_pan()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and layout_ready and tutorial_step < 0:
 		save_layout()
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and dirty:
-		save_local()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		finish_save()
+		if dirty:
+			save_local()
 
 
 var remind_clock = 0.
@@ -6197,7 +6335,20 @@ func save_reminder():
 	reminder.popup_centered()
 
 
+# While nothing plays, Forja only draws when something changes and checks less often.
+# Playback keeps the full rate. Set here and not in project.godot: measured, enabling
+# it from startup made playback drop frames even after turning it off.
+func rest() -> void:
+	if OS.low_processor_usage_mode == playing:
+		OS.low_processor_usage_mode = not playing
+	var busy: bool = not drag.is_empty() or parts_canvas.drawing or Input.get_mouse_button_mask() != 0
+	var pause := 4000 if busy else 16000
+	if OS.low_processor_usage_mode_sleep_usec != pause:
+		OS.low_processor_usage_mode_sleep_usec = pause
+
+
 func _process(dt):
+	rest()
 	poll_dock_mouse()
 	if m.p.is_empty():
 		return
@@ -6213,10 +6364,12 @@ func _process(dt):
 		remind_clock += dt
 		if remind_clock >= 600 and not playing and drag.is_empty() and not parts_canvas.draft and not is_instance_valid(reminder) and get_window().has_focus() and get_window().get_last_exclusive_window() == get_window() and not Input.is_mouse_button_pressed(1) and not (get_viewport().gui_get_focus_owner() is LineEdit):
 			save_reminder()
-	if dirty and tutorial_step < 0:
+	if save_task >= 0 and WorkerThreadPool.is_task_completed(save_task):
+		finish_save()
+	if dirty and tutorial_step < 0 and save_task < 0:
 		autosave += dt
 		if autosave > 0.7:
-			save_local()
+			save_later()
 			autosave = 0
 	polling += dt
 	if polling > 0.2:
@@ -6230,14 +6383,15 @@ var inbox = ""
 
 func configure_bridge():
 	session = Crypto.new().generate_random_bytes(16).hex_encode()
-	inbox = link_path.path_join("puente")
+	var suffix = "" if window_slot == 1 else "-%d" % window_slot
+	inbox = link_path.path_join("puente" + suffix)
 	DirAccess.make_dir_recursive_absolute(inbox)
 	var bridge_name = "ForjaMCP.exe" if OS.get_name() == "Windows" else "ForjaMCP"
 	var path = OS.get_executable_path().get_base_dir().path_join(bridge_name)
 
 	write_text(inbox.path_join("sesion.txt"), session)
 	var config = {"mcpServers": {"forja": {"command": path, "args": ["--mcp", inbox]}}}
-	write_text(link_path.path_join("mcp_forja.json"), JSON.stringify(config, "  "))
+	write_text(link_path.path_join("mcp_forja" + suffix + ".json"), JSON.stringify(config, "  "))
 	note.text = "Forja v0.9.8 Beta   ·   Conector local preparado"
 
 

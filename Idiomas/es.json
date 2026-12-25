@@ -2,6 +2,8 @@
   "name": "Español",
   "locale": "es",
   "messages": {
+    "Recuperar sesiones": "Recuperar sesiones",
+    "Quedó trabajo de otra ventana en Archivo → Recuperar sesiones": "Quedó trabajo de otra ventana en Archivo → Recuperar sesiones",
     "Medianoche": "Medianoche",
     "Claro": "Claro",
     "Tema inválido · se usó Medianoche": "Tema inválido · se usó Medianoche",

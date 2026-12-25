@@ -1,5 +1,13 @@
 # Changelog / Historial
 
+## Código, todavía sin ejecutable nuevo / Source only, no new executable yet
+
+- ES: Abrir pregunta antes de descartar cambios. Cada ventana tiene su autoguardado y su carpeta MCP; lo que quede de una ventana cerrada está en Archivo → Recuperar sesiones.
+- EN: Open asks before discarding changes. Each window has its own autosave and MCP folder; work left by a closed window is in File → Recover sessions.
+- ES: en reposo usa 0,8 % de un núcleo (antes, 24 %) y el autoguardado va en segundo plano. Reproducir sigue a 61 cuadros por segundo.
+- EN: idle use is 0.8% of a core (was 24%) and autosave runs in the background. Playback stays at 61 fps.
+- Probado en Windows con pruebas automáticas; falta el uso a mano. La separación entre ventanas funciona solo en Windows. / Checked on Windows with automated tests, not yet by hand. Window separation works only on Windows.
+
 ## Dibujo y paneles flotantes / Drawing and floating panels
 
 - ES: separá RIG, Propiedades y Claves arrastrando un hueco o manteniéndolo pulsado. El marco indica dónde acoplar.

@@ -2,6 +2,8 @@
   "name": "English",
   "locale": "en",
   "messages": {
+    "Recuperar sesiones": "Recover sessions",
+    "Quedó trabajo de otra ventana en Archivo → Recuperar sesiones": "Another window left work in File → Recover sessions",
     "Vista 1× sin escalado. Arrastrá para moverla; clic derecho o Esc para cerrarla.": "Unscaled 1× preview. Drag to move; right-click or press Esc to close.",
     "Agregar": "Add",
     "Quita del proyecto la pieza seleccionada. No borra el PNG original.": "Remove the selected part from the project. The original PNG is not deleted.",
